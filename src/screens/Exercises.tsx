@@ -4,7 +4,8 @@ import { db, newId } from '../db'
 import { go } from '../router'
 import type { Exercise, ExerciseKind } from '../types'
 import { SLED_FORMAT } from '../seed'
-import { BackButton, Header, KIND_LABEL, NumInput, Toggle } from '../ui'
+import { KIND_LABEL } from '../format'
+import { BackButton, Header, NumInput, Toggle } from '../ui'
 
 export default function Exercises({ id }: { id?: string }) {
   return id ? <ExerciseEdit id={id} /> : <ExerciseList />

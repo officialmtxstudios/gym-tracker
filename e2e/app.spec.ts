@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { historyBackup } from './fixture'
 
@@ -21,9 +23,13 @@ async function importHistory(page: Page) {
 test('first workouts from scratch: Upper A then Lower A', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Upper A' })).toBeVisible()
+  // Morning weigh-in on Home; the workout reads it (no bodyweight box in the workout any more).
+  await page.getByLabel("Today's weight").fill('181')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Morning weigh-in details' })).toContainText('181lb')
   await page.getByRole('button', { name: 'Start Upper A' }).click()
+  await expect(page.getByLabel('Bodyweight')).toHaveText('Bodyweight 181 lb (this morning)')
 
-  await page.getByLabel('Bodyweight', { exact: true }).fill('181')
   const weights: Record<string, string> = {
     'Weighted pull-up': '25',
     'Flat bench press': '205',
@@ -90,7 +96,15 @@ test('first workouts from scratch: Upper A then Lower A', async ({ page }) => {
   await incline.getByLabel('Set 1 done').click()
   await card(page, 'Overhead press').getByLabel('Set 1 weight', { exact: true }).fill('125')
   await card(page, 'Overhead press').getByLabel('Set 1 done').click()
+  // 125 × 6 beats Monday's 115 × 6 → gold PR flash
+  const flash = page.getByRole('alert', { name: 'New personal record' })
+  await expect(flash).toContainText('Overhead press')
+  await expect(flash).toContainText('125 × 6')
+  await flash.click()
+  await expect(flash).toHaveCount(0)
+  await expect(card(page, 'Overhead press').locator('.pr-badge')).toBeVisible()
   await page.getByRole('button', { name: 'Finish workout' }).click()
+  await expect(page.getByRole('dialog', { name: 'Workout saved' })).toContainText('Overhead press')
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
 
   // Lower B: sumo instead of conventional; optional hip thrust starts skipped
@@ -150,7 +164,19 @@ test('with 6 weeks of history: stall flag, suggestions, charts, calendar', async
   await expect(bench).toContainText('200 × 5, 5, 5, 5')
   // Pull-ups hit 8,8,8 → +5 lb added
   await expect(card(page, 'Weighted pull-up').getByLabel('Set 1 weight', { exact: true })).toHaveValue('50')
-  await expect(page.getByLabel('Bodyweight', { exact: true })).not.toHaveValue('')
+  // No weigh-in today → last week's (migrated from the old workout bodyweights)
+  await expect(page.getByLabel('Bodyweight')).toContainText(/Bodyweight 18\d lb \(from /)
+  // Beat the bench best (200 × 6) → full-screen gold PR flash
+  await bench.getByLabel('Set 1 weight', { exact: true }).fill('205')
+  await bench.getByLabel('Set 1 done').click()
+  const flash = page.getByRole('alert', { name: 'New personal record' })
+  await expect(flash).toContainText('Flat bench press')
+  await expect(flash).toContainText('205 × 6')
+  await expect(flash).toContainText('Previous best 200 × 6')
+  await page.waitForTimeout(600) // let the entrance animation finish
+  await page.screenshot({ path: 'e2e/shots/17-pr-flash.png' }) // viewport only: it's a fixed overlay
+  await flash.click()
+  await shot(page, '18-workout-with-history')
   await page.getByRole('button', { name: 'Discard workout' }).click()
 
   // Squat hit 6s on every set → +10 lb
@@ -238,4 +264,194 @@ test('backup, spreadsheet export and settings', async ({ page }) => {
   await page.getByLabel('Main lift rest plus').click()
   await expect(page.getByLabel('Main lift rest', { exact: true })).toHaveValue('195')
   await shot(page, '10-settings')
+})
+
+test('morning weigh-in, weight goal and bodyweight chart', async ({ page }) => {
+  await importHistory(page) // 6 weeks of old workouts → 24 weigh-ins
+  await page.goto('/')
+  await page.getByLabel("Today's weight").fill('180.4')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  const weightCard = page.getByRole('button', { name: 'Morning weigh-in details' })
+  await expect(weightCard).toContainText('180.4lb')
+  await expect(weightCard).toContainText('1 of 4 weigh-ins')
+
+  // Sheet: set a goal, fix yesterday, delete a day
+  await weightCard.getByRole('button', { name: 'Set a weight goal ›' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Weigh-ins' })
+  await sheet.getByRole('button', { name: 'Cut', exact: true }).click()
+  await sheet.getByRole('button', { name: 'Steady 0.5' }).click()
+  await expect(sheet.getByRole('button', { name: 'Steady 0.5' })).toHaveAttribute('aria-pressed', 'true')
+  await sheet.getByRole('button', { name: 'Yesterday weigh-in' }).click()
+  await sheet.getByLabel('Yesterday weight').fill('181')
+  await sheet.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(sheet.getByRole('button', { name: 'Yesterday weigh-in' })).toContainText('181 lb')
+  await sheet.getByRole('button', { name: 'Yesterday weigh-in' }).click()
+  await sheet.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(sheet.getByRole('button', { name: 'Yesterday weigh-in' })).toContainText('—')
+  await shot(page, '12-weighin-sheet')
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await expect(weightCard).toContainText('Cut')
+  await expect(weightCard).toContainText(/goal −0\.5 lb\/wk/)
+  await shot(page, '11-home-weighin')
+
+  // Re-entering today's weight replaces it (one per day)
+  await weightCard.click()
+  await sheet.getByRole('button', { name: 'Today weigh-in' }).click()
+  await sheet.getByLabel('Today weight').fill('180.2')
+  await sheet.getByRole('button', { name: 'Save', exact: true }).click()
+  await sheet.getByRole('button', { name: 'Chart & all weigh-ins ›' }).click()
+  await expect(page.getByRole('heading', { name: 'Bodyweight' })).toBeVisible()
+  await expect(page.locator('.bw-chart .bar').first()).toBeVisible()
+  await expect(page.getByText('180.2', { exact: false }).first()).toBeVisible()
+  await expect(page.locator('.week-row').first()).toContainText('1 of 4 needed')
+  await shot(page, '13-bodyweight-detail')
+
+  // The workout uses this morning's weigh-in for pull-ups and dips
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Start Upper A' }).click()
+  await expect(page.getByLabel('Bodyweight')).toHaveText('Bodyweight 180.2 lb (this morning)')
+  await page.getByRole('button', { name: 'Discard workout' }).click()
+  await expect(page.getByRole('button', { name: 'Start Upper A' })).toBeVisible() // back on Home
+
+  // Goal also lives in Settings
+  await page.goto('/#/settings')
+  await expect(page.getByRole('button', { name: 'Steady 0.5' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Maintain', exact: true }).click()
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Morning weigh-in details' })).toContainText('Maintain')
+})
+
+test('progress page: bodyweight chart, recent PRs, search and filters', async ({ page }) => {
+  await importHistory(page)
+  await page.goto('/#/progress')
+  await expect(page.locator('.bw-card .bw-chart')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Recent PRs' })).toBeVisible()
+  await expect(page.locator('.lift-card', { hasText: 'Flat bench press' })).toContainText('Stalled')
+  await expect(page.locator('.lift-card', { hasText: 'Back squat' })).toContainText('Progressing')
+  await shot(page, '14-progress-main')
+
+  await page.getByLabel('Search lifts').fill('squat')
+  await expect(page.locator('.lift-card')).toHaveCount(2) // back squat, front squat
+  await page.getByLabel('Search lifts').fill('')
+  await page.getByRole('button', { name: 'Upper', exact: true }).click()
+  await expect(page.locator('.lift-card', { hasText: 'Overhead press' })).toBeVisible()
+  await expect(page.locator('.lift-card', { hasText: 'Back squat' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Lower', exact: true }).click()
+  await expect(page.locator('.lift-card', { hasText: 'Back squat' })).toBeVisible()
+  await expect(page.locator('.lift-card', { hasText: 'Overhead press' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Upper/Lower', exact: true }).click()
+  await page.locator('.lift-card', { hasText: 'Back squat' }).click()
+  await expect(page.getByRole('heading', { name: 'Back squat' })).toBeVisible()
+  await page.getByRole('button', { name: '‹ Progress' }).click()
+  await page.locator('.bw-card').click()
+  await expect(page.getByRole('heading', { name: 'Bodyweight' })).toBeVisible()
+})
+
+test('split library: copy, rename, switch, new blank split, delete', async ({ page }) => {
+  await importHistory(page)
+  await page.goto('/#/plan')
+  await expect(page.getByRole('heading', { name: 'Upper/Lower' })).toBeVisible()
+  await page.getByRole('button', { name: /^Splits ›/ }).click()
+  await page.getByRole('button', { name: 'Copy a split…' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Upper/Lower' }).click()
+  await expect(page.getByLabel('Split name')).toHaveValue('Upper/Lower (copy)')
+  await page.getByLabel('Split name').fill('Lower first')
+  await page.getByLabel('Weekly target plus').click()
+  await expect(page.getByLabel('Weekly target', { exact: true })).toHaveValue('5')
+  await page.getByRole('button', { name: 'Move Lower A up' }).click()
+  await expect(page.locator('.kind-row').first()).toContainText('Lower A')
+  await shot(page, '16-split-edit')
+
+  // Switch: rotation restarts at the new split's first session
+  await page.getByRole('button', { name: 'Make active' }).click()
+  await expect(page.getByRole('heading', { name: 'Lower first' })).toBeVisible()
+  await expect(page.getByText('Active split')).toBeVisible()
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Start Lower A' })).toBeVisible()
+  await expect(page.getByText('0 / 5 sessions')).toBeVisible()
+  await page.getByRole('button', { name: 'Do a different session' }).click()
+  await expect(page.getByRole('dialog').getByRole('button')).toHaveCount(6) // 4 sessions + empty + Close
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+
+  // New blank split with one session, then delete it
+  await page.goto('/#/splits')
+  await page.getByRole('button', { name: '+ New blank split' }).click()
+  await page.getByLabel('Split name').fill('Full body')
+  await page.getByRole('button', { name: '+ New session' }).click()
+  await page.getByLabel('Name').fill('Full body A')
+  await page.getByRole('button', { name: '‹ Split' }).click()
+  await expect(page.getByRole('button', { name: /^Full body A/ })).toBeVisible()
+  await page.getByRole('button', { name: '‹ Splits' }).click()
+  await expect(page.locator('.split-row')).toHaveCount(3)
+  await shot(page, '15-splits')
+  await page.getByRole('button', { name: /^Full body/ }).click()
+  await page.getByRole('button', { name: 'Delete this split' }).click()
+  await expect(page.locator('.split-row')).toHaveCount(2)
+
+  // Switch back to the original
+  await page.getByRole('button', { name: /^Upper\/Lower/ }).click()
+  await page.getByRole('button', { name: 'Make active' }).click()
+  await expect(page.getByRole('heading', { name: 'Upper/Lower' })).toBeVisible()
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Start Upper A' })).toBeVisible()
+  await expect(page.getByText('0 / 4 sessions')).toBeVisible()
+})
+
+test('light mode still renders the coloured cards', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await importHistory(page)
+  await page.goto('/')
+  await expect(page.locator('.card.hero')).toBeVisible()
+  await shot(page, '19-home-light')
+  await page.goto('/#/progress')
+  await expect(page.locator('.bw-card .bw-chart')).toBeVisible()
+  await shot(page, '20-progress-light')
+})
+
+// Restores a COPY of the owner's real backup (never the original, never in the repo). Skips when absent (CI).
+const REAL_BACKUP = process.env.GYM_BACKUP_COPY ?? ''
+test('real backup copy restores and migrates', async ({ page }) => {
+  test.skip(!existsSync(REAL_BACKUP), 'No copy of the real backup on this machine')
+  const text = readFileSync(REAL_BACKUP, 'utf8')
+  const raw = JSON.parse(text) as { version: number; sessions: { date: string; bodyweight: number | null; templateId: string | null; finishedAt: string | null }[]; templates: { id: string; name: string; order: number; inRotation: boolean }[] }
+  await page.goto('/#/settings')
+  await page.locator('input[type=file]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(text) })
+  await expect(page.getByText(`Restored ${raw.sessions.length} workouts`)).toBeVisible()
+
+  // A string, so the test runner leaves the in-page dynamic import alone.
+  const counts = (await page.evaluate(`import('/src/db.ts').then(async ({ db }) => {
+    const [weighins, splits, sessions] = await Promise.all([db.weighins.count(), db.splits.toArray(), db.sessions.count()])
+    return { weighins, sessions, splits: splits.map((s) => [s.name, s.weeklyTarget, s.templateIds.length]) }
+  })`)) as { weighins: number; sessions: number; splits: [string, number, number][] }
+  // Expected from the file itself: one weigh-in per local day that had a workout bodyweight.
+  const days = new Set(
+    raw.sessions.filter((s) => s.bodyweight).map((s) => {
+      const d = new Date(s.date)
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    }),
+  )
+  if (raw.version === 1) expect(counts.weighins).toBe(days.size)
+  expect(counts.sessions).toBe(raw.sessions.length)
+  expect(counts.splits).toEqual([['Upper/Lower', 4, raw.templates.length]])
+  console.log(`real backup: ${counts.sessions} sessions, ${counts.weighins} weigh-ins, splits ${JSON.stringify(counts.splits)}`)
+
+  // Next up = the template after the last finished one, in the old rotation order.
+  const rotation = [...raw.templates].filter((t) => t.inRotation).sort((a, b) => a.order - b.order)
+  const last = [...raw.sessions].filter((s) => s.finishedAt && s.templateId).sort((a, b) => b.date.localeCompare(a.date))[0]
+  const next = rotation[(rotation.findIndex((t) => t.id === last.templateId) + 1) % rotation.length]
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: `Start ${next.name}` })).toBeVisible()
+  const out = (n: string) => `${dirname(REAL_BACKUP)}/real-${n}.png` // outside the repo
+  await page.screenshot({ path: out('home'), fullPage: true })
+
+  await page.goto('/#/progress')
+  await expect(page.locator('.bw-card .bw-chart .bar').first()).toBeVisible()
+  expect(await page.locator('.lift-card').count()).toBeGreaterThan(5)
+  await expect(page.locator('.lift-card svg.spark polyline').first()).toBeVisible()
+  await page.screenshot({ path: out('progress'), fullPage: true })
+  await page.goto('/#/progress/bodyweight')
+  await page.screenshot({ path: out('bodyweight'), fullPage: true })
+  await page.goto('/#/progress/bench')
+  await expect(page.locator('.chart canvas')).toBeVisible()
+  await page.screenshot({ path: out('bench'), fullPage: true })
 })

@@ -3,32 +3,46 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, getSettings } from '../db'
 import { go } from '../router'
 import type { Template } from '../types'
-import { change4w, daysBetween, fmtNum, headline, liftHistory, liftStatus, weekSummary } from '../logic/calc'
+import { change4w, daysBetween, fmtNum, headline, liftHistory, liftStatus, weekStart, weekSummary } from '../logic/calc'
 import { exportBackup, markBackedUp, nextTemplate, saveFile, startSession } from '../logic/data'
-import { Header, Sheet, StatusDot, useNow } from '../ui'
+import { activeSplit, splitTemplates } from '../logic/splits'
+import { TEMPLATE_KIND_LABEL, fmtDate } from '../format'
+import { useNow } from '../hooks'
+import { Header, Sheet, StatusDot } from '../ui'
+import { WeightCard } from '../weight-ui'
 
 export default function Home() {
-  const templates = useLiveQuery(() => db.templates.orderBy('order').toArray(), [])
+  const templates = useLiveQuery(() => db.templates.toArray(), [])
   const sessions = useLiveQuery(() => db.sessions.toArray(), [])
   const exercises = useLiveQuery(() => db.exercises.toArray(), [])
   const settings = useLiveQuery(getSettings, [])
+  const splits = useLiveQuery(() => db.splits.toArray(), [])
+  const weighins = useLiveQuery(() => db.weighins.toArray(), [])
+  const phases = useLiveQuery(() => db.phases.toArray(), [])
   const [choose, setChoose] = useState(false)
-  useNow(60000)
+  const nowMs = useNow(60000)
 
-  if (!templates || !sessions || !exercises || !settings) return <div className="page" />
+  if (!templates || !sessions || !exercises || !settings || !splits || !weighins || !phases) return <div className="page" />
 
-  const now = new Date()
+  const now = new Date(nowMs)
+  const split = activeSplit(splits, settings)
+  const planTemplates = splitTemplates(split, templates)
   const active = sessions.find((s) => !s.finishedAt)
-  const next = nextTemplate(templates, sessions)
+  const next = nextTemplate(planTemplates, sessions, settings.activeSince)
   const finishedCount = sessions.filter((s) => s.finishedAt).length
-  const week = weekSummary(sessions, exercises, now, settings.weeklyTarget)
+  const week = weekSummary(sessions, exercises, now, split?.weeklyTarget ?? 4, now, weighins)
+  const ws = weekStart(now).getTime()
+  const weekKinds = sessions
+    .filter((s) => s.finishedAt && new Date(s.date).getTime() >= ws)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((s) => s.templateKind)
   const lastBackupDays = settings.lastBackupAt ? daysBetween(new Date(settings.lastBackupAt), now) : null
   const needBackup = finishedCount > 0 && (lastBackupDays === null || lastBackupDays >= 7)
 
   const lifts = exercises
     .filter((e) => !e.hidden)
     .map((ex) => {
-      const pts = liftHistory(sessions, ex)
+      const pts = liftHistory(sessions, ex, weighins)
       return { ex, pts, status: liftStatus(pts, now, settings.stallWeeks), delta: change4w(pts, now) }
     })
     .filter((l) => l.pts.length > 0)
@@ -46,38 +60,42 @@ export default function Home() {
     if (r !== 'cancelled') await markBackedUp()
   }
 
-  const since = (d: number | null) => (d === null ? '—' : d === 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`)
+  const since = (d: number | null) => (d === null ? '—' : d === 0 ? 'Today' : d === 1 ? 'Yesterday' : `${d} days`)
 
   return (
     <div className="page">
-      <Header title="Gym Tracker" />
+      <Header title="Gym Tracker" big right={<span className="muted small">{fmtDate(now)}</span>} />
+
+      <WeightCard weighins={weighins} phases={phases} now={now} />
 
       {active ? (
         <section className="card hero">
           <p className="label">Workout in progress</p>
           <h2>{active.templateName}</h2>
-          <button className="btn wide primary big" onClick={() => go(`/workout/${active.id}`)}>
+          <button className="btn wide white big" onClick={() => go(`/workout/${active.id}`)}>
             Resume
           </button>
         </section>
       ) : (
         <section className="card hero">
-          <p className="label">Next up</p>
+          <p className="label">
+            Next up{next ? ` · ${TEMPLATE_KIND_LABEL[next.kind]}` : ''}
+          </p>
           {next ? (
             <>
               <h2>{next.name}</h2>
-              <p className="muted small">
+              <p className="hero-sub">
                 {next.slots
                   .map((sl) => exercises.find((e) => e.id === sl.exerciseIds[0])?.name)
                   .filter(Boolean)
                   .join(' · ')}
               </p>
-              <button className="btn wide primary big" onClick={() => start(next)}>
+              <button className="btn wide white big" onClick={() => start(next)}>
                 Start {next.name}
               </button>
             </>
           ) : (
-            <p className="muted">No sessions in your rotation. Add one in the Plan tab.</p>
+            <p className="hero-sub">No sessions in your rotation. Add one in the Plan tab.</p>
           )}
           <button className="link center" onClick={() => setChoose(true)}>
             Do a different session
@@ -103,22 +121,22 @@ export default function Home() {
         </div>
         <div className="week-dots" aria-label={`${week.done} of ${week.target} sessions`}>
           {Array.from({ length: Math.max(week.target, week.done) }, (_, i) => (
-            <span key={i} className={i < week.done ? 'on' : ''} />
+            <span key={i} className={i < weekKinds.length ? `on ${weekKinds[i]}` : ''} />
           ))}
           <strong>
             {week.done} / {week.target} sessions
           </strong>
         </div>
-        <div className="stats">
-          <div>
+        <div className="tiles">
+          <div className="tile pr">
             <small>New bests</small>
             <strong>{week.prs}</strong>
           </div>
-          <div>
+          <div className="tile up">
             <small>Last upper</small>
             <strong>{since(week.daysSince.upper)}</strong>
           </div>
-          <div>
+          <div className="tile lo">
             <small>Last lower</small>
             <strong>{since(week.daysSince.lower)}</strong>
           </div>
@@ -128,7 +146,7 @@ export default function Home() {
       <section className="card">
         <div className="card-title">
           <h2>Lifts</h2>
-          <span className="muted small">est. 1RM · 4-week change</span>
+          <span className="muted small">est. 1RM · 4 wk</span>
         </div>
         {attention.length > 0 && (
           <div className="attention">
@@ -151,7 +169,7 @@ export default function Home() {
                   <button className="row-btn lift" onClick={() => go(`/progress/${ex.id}`)}>
                     <StatusDot status={status.status} />
                     <span className="name">{ex.name}</span>
-                    <span className="val">{h !== null && h !== undefined ? `${fmtNum(Math.round(h))} lb` : '—'}</span>
+                    <span className="val pill">{h !== null && h !== undefined ? `${fmtNum(Math.round(h))} lb` : '—'}</span>
                     <span className={`delta ${delta === null ? '' : delta > 0 ? 'pos' : delta < 0 ? 'neg' : ''}`}>
                       {delta === null ? '' : `${delta > 0 ? '+' : ''}${fmtNum(Math.round(delta))}`}
                     </span>
@@ -165,8 +183,8 @@ export default function Home() {
 
       <Sheet open={choose} onClose={() => setChoose(false)} title="Start a session">
         <div className="btn-col">
-          {templates.map((t) => (
-            <button key={t.id} className="btn" onClick={() => start(t)}>
+          {planTemplates.map((t) => (
+            <button key={t.id} className={`btn kind-btn ${t.kind}`} onClick={() => start(t)}>
               {t.name}
               {!t.inRotation && <small className="muted"> (not in rotation)</small>}
             </button>

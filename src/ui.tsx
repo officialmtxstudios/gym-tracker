@@ -1,11 +1,20 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, newId } from './db'
-import type { Exercise, ExerciseKind } from './types'
+import type { Exercise } from './types'
 import type { LiftStatus } from './logic/calc'
 import { fmtNum } from './logic/calc'
+import { KIND_LABEL, STATUS_LABEL } from './format'
 
-export function Header({ title, left, right }: { title: string; left?: ReactNode; right?: ReactNode }) {
+/** Page header. `big` = tab root: large left-aligned title (Bold blocks look). */
+export function Header({ title, left, right, big }: { title: string; left?: ReactNode; right?: ReactNode; big?: boolean }) {
+  if (big)
+    return (
+      <header className="header big">
+        <h1>{title}</h1>
+        <div className="header-side right">{right}</div>
+      </header>
+    )
   return (
     <header className="header">
       <div className="header-side">{left}</div>
@@ -103,24 +112,13 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   )
 }
 
-export const STATUS_LABEL: Record<LiftStatus, string> = {
-  new: 'Building history',
-  progressing: 'Progressing',
-  watch: 'Slowing – no new best in 2 weeks',
-  stalled: 'Stalled',
-  idle: 'Not trained recently',
+/** Gold "PR" badge. */
+export function PRBadge({ label = 'PR' }: { label?: string }) {
+  return <span className="pr-badge">{label}</span>
 }
 
 export function StatusDot({ status }: { status: LiftStatus }) {
   return <span className={`dot dot-${status}`} title={STATUS_LABEL[status]} aria-label={STATUS_LABEL[status]} />
-}
-
-export const KIND_LABEL: Record<ExerciseKind, string> = {
-  barbell: 'Barbell (total weight incl. bar)',
-  dumbbell: 'Dumbbell (weight per hand)',
-  weighted_bw: 'Bodyweight + added weight',
-  machine: 'Machine / plates loaded',
-  sled: 'Sled (weight + timed block)',
 }
 
 /** Bottom sheet to choose an exercise, with search and quick-create. */
@@ -188,15 +186,3 @@ export function ExercisePicker({
   )
 }
 
-export function useNow(ms = 1000): number {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), ms)
-    return () => clearInterval(id)
-  }, [ms])
-  return now
-}
-
-export function fmtDate(iso: string | Date, opts: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' }) {
-  return new Date(iso).toLocaleDateString(undefined, opts)
-}

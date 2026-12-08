@@ -61,10 +61,35 @@ describe('backup file', () => {
     expect((await db.exercises.get('bench'))?.name).toBe('Flat bench press')
   })
 
-  it('starts a session from a template with suggestions and last bodyweight', async () => {
+  it('v2 backups include weigh-ins, splits and goal history, and restore them exactly', async () => {
+    await db.weighins.put({ date: '2026-11-02', weight: 181.4 })
+    await db.phases.put({ id: 'p1', phase: 'cut', rate: 1, startDate: '2026-11-01' })
+    const backup = await exportBackup()
+    expect(backup.version).toBe(2)
+    expect(backup.splits.map((s) => s.name)).toEqual(['Upper/Lower'])
+    expect(backup.weighins).toContainEqual({ date: '2026-11-02', weight: 181.4 })
+
+    await db.weighins.clear()
+    await db.phases.clear()
+    await db.splits.update('upper_lower', { name: 'Changed' })
+    const restored = await importBackup(JSON.stringify(backup))
+    expect(restored.migratedWeighins).toBe(0) // v2 files aren't re-migrated
+    expect(await db.weighins.toArray()).toEqual(backup.weighins)
+    expect(await db.phases.toArray()).toEqual([{ id: 'p1', phase: 'cut', rate: 1, startDate: '2026-11-01' }])
+    expect((await db.splits.get('upper_lower'))?.name).toBe('Upper/Lower')
+  })
+
+  it('CSV bodyweight comes from the weigh-ins when there are any', () => {
+    const csv = toCSV([benchSession], SEED_EXERCISES, [{ date: '2026-11-02', weight: 190 }])
+    const lines = csv.trim().split('\n')
+    expect(lines[1].split(',')[3]).toBe('190')
+    expect(lines[2]).toContain('Weighted pull-up,1,25,5,,215') // 190 + 25
+  })
+
+  it('starts a session from a template with suggestions (bodyweight now comes from weigh-ins)', async () => {
     const t = (await db.templates.get('upper_a'))!
     const s = await startSession(t)
-    expect(s.bodyweight).toBe(180)
+    expect(s.bodyweight).toBeNull()
     expect(s.entries.map((e) => e.exerciseId)).toEqual(['pullup', 'bench', 'row', 'ohp', 'dip'])
     // Last bench: 1 of 2 sets done → no increase, same 205
     expect(s.entries[1].sets.map((x) => x.weight)).toEqual([205, 205, 205, 205])

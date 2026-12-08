@@ -1,11 +1,20 @@
 # Gym Tracker – project notes
 
-## Current status (2026-11-03)
-- Version 1 is built, tested and published at https://officialmtxstudios.github.io/gym-tracker/
+## Current status (2026-12-07)
+- **v2 built, not yet committed/pushed** (waiting for Matt's review). Spec: `briefs/v2-update.md`; look: option B
+  "Bold blocks" in `design/mockups/home-options.html`.
+  - Morning weigh-in tracker with cut / maintain / bulk goals and on-track status.
+  - Split library (Plan → Splits); the old 4 sessions became the active split "Upper/Lower" (4 per week).
+  - Progress main page redesigned (bodyweight weekly-average chart, recent PRs, search + filters, lift cards).
+  - Colour refresh across all screens + full-screen gold PR flash in the workout.
+- Database is now version 2; v1 databases and v1 backup files upgrade automatically (see "Data shapes").
+- Restoring a copy of Matt's real backup (16 workouts) gave 16 weigh-ins, the Upper/Lower split, correct
+  "Next up", and populated charts (e2e test `real backup copy restores and migrates`).
+- Next step: Matt reviews → commit → `git push` (deploys to GitHub Pages) → he opens the app on his phone once
+  so the upgrade runs, then takes a fresh backup.
+- Version 1 is live at https://officialmtxstudios.github.io/gym-tracker/
   (repo: https://github.com/officialmtxstudios/gym-tracker, public; GitHub Pages deploys from the
-  Actions workflow on every push to `main` – first deploy passed and the live site was checked).
-- Next step: Matt opens the link in Safari on his iPhone → Share → **Add to Home Screen**, then logs a
-  real session. Collect any changes he wants after using it at the gym.
+  Actions workflow on every push to `main`).
 
 ## What the app is
 A web app saved to the iPhone home screen (a "PWA"). It works offline and stores all data on the
@@ -16,18 +25,62 @@ Chosen over a native iPhone app because that needs the $99/yr Apple Developer Pr
 ## Training setup (Matt's decisions)
 - Goal: strength + size, prefers ~4–8 reps. Straight sets. Compound + weighted bodyweight only – no
   isolation work (don't suggest adding it).
-- Rotation (not tied to weekdays, ~4 sessions/week): Upper A → Lower A → Upper B → Lower B.
+- Rotation (not tied to weekdays, ~4 sessions/week): Upper A → Lower A → Upper B → Lower B (split "Upper/Lower").
   - Upper A: weighted pull-up 3×5–8, flat bench 4×4–6, barbell row 3×6–10, OHP 3×6–8, weighted dip 3×6–10
   - Upper B: weighted pull-up 3×5–8, OHP 4×4–6, barbell row 3×6–10, incline DB press 3×6–10 (swap: incline barbell), weighted dip 3×6–10
   - Lower A: sled (warm-up), back squat 4×4–6, RDL 3×6–8, calf raise 3×8–12 (standing, swap seated), tib raise 2×12–20
   - Lower B: sled, deadlift 3×4–6 (swap sumo), front squat 3×6–8, hip thrust 3×6–10 (optional), calf raise, tib raise
 - Units lb. Weight jumps: +10 squat/deadlift/sumo/RDL/hip thrust, +5 everything else (per hand for DBs).
 - Week starts Monday. Warm-up sets are not logged. Sled = sled weight + format + total time (stopwatch).
-- All of the above is editable in the app (Plan tab → sessions; Plan → Exercise library; Settings).
+- All of the above is editable in the app (Plan tab → sessions; Plan → Splits; Plan → Exercise library; Settings).
+- Bodyweight: morning weigh-in on Home (no longer typed into workouts). Weight goal in Settings or the weight card.
+
+## Data shapes (v2, `src/types.ts`; Dexie schema version 2 in `src/db.ts`)
+- `weighins` {date 'YYYY-MM-DD' (local day, the key), weight lb} – one per day, saving again replaces it.
+- `phases` {id, phase 'cut'|'maintain'|'bulk', rate lb/week (positive), startDate} – goal history; a goal applies
+  from its start date until the next one. Changing the goal twice on one day edits that day's entry.
+- `splits` {id, name, weeklyTarget, templateIds} – `templateIds` is the rotation order; each template belongs
+  to one split. Template `order` is legacy (kept in step when reordering).
+- Settings gained `activeSplitId` and `activeSince` (time the split was made active; rotation restarts there).
+  `Settings.weeklyTarget` is legacy (the target lives on the split).
+- `Session.bodyweight` is legacy: new sessions store null. Kept so old backups still read.
+- Upgrade (`src/logic/migrate.ts`, used by the Dexie v2 upgrade and by Restore of v1 files): each old session
+  bodyweight becomes the weigh-in for that local day unless one exists (earliest workout that day wins); all
+  templates go into split "Upper/Lower" (old weekly target, 4) in old rotation order, made active with
+  `activeSince` null so "Next up" continues from history. Orphan templates are added to the active split.
+- Backup file `version: 2` adds `weighins`, `splits`, `phases`. Version 1 files still restore (upgraded on the
+  way in); files from a newer version get a clear "update the app" message. CSV export unchanged; its
+  bodyweight column now comes from the weigh-ins.
+
+## Weight goals and status (`src/logic/weight.ts`)
+- Weekly average = mean of that Mon–Sun week's weigh-ins. A week "counts" with ≥4 weigh-ins; fewer shows
+  lighter / "3 of 4 needed". Each counted week is compared with the previous counted week; if weeks were
+  skipped, the difference is divided by the weeks apart (stays "per week").
+- Presets: Cut Gentle 0.25 · Steady 0.5 · Standard 1 · Aggressive 1.5; Bulk Lean 0.25 · Steady 0.5 · Fast 0.75 ·
+  Aggressive 1; plus a custom number. Defaults when picking a phase: cut 1, bulk 0.5.
+- Status: cut/bulk on track within ±0.25 lb/week of the goal, else "Too slow"/"Too fast" (direction-aware;
+  gaining on a cut = too slow). Maintain: on track within ±0.5 lb/week, else "Gaining"/"Losing".
+- Chart bars use the goal in effect at the end of each week. The Home badge judges the latest compared week
+  (this or last week only) against the *current* goal, so a newly set goal shows a status right away.
+- Workouts: bodyweight = that day's weigh-in, else the most recent earlier one, else the earliest; shown
+  read-only in the workout. With no weigh-ins at all, old typed-in session bodyweights are used.
+
+## Split model (`src/logic/splits.ts`)
+- Active split drives Home "Next up", "Do a different session", the weekly target and the calendar week review
+  / log-a-past-day list. Plan tab shows the active split (target + sessions); Plan → Splits lists all: new blank,
+  copy (copies the sessions too, so edits don't leak), rename, edit, delete (not the active one; deletes its
+  sessions; past workouts keep names), "Make active" (sets `activeSince` → rotation restarts at its first session).
+- Suggestions: same-template history first, then any session of that lift – so a copied split starts from the
+  lift's latest numbers.
+
+## PRs
+- PR = a set's progress score beats every earlier session of that lift (needs earlier history). In a live
+  workout, ticking such a set fires the full-screen gold flash (tap or 2.6 s to dismiss) and the set / exercise
+  get gold "PR" badges. Calendar rows and the exercise history list show gold PR badges too.
 
 ## How the numbers work (src/logic/calc.ts)
 - Est. 1RM = Epley, only from sets of 1–10 reps. Pull-ups/dips use bodyweight + added weight
-  (bodyweight from that session, else carried forward).
+  (bodyweight from the weigh-ins – see "Weight goals and status").
 - "Progress score" = same formula without the 10-rep cap; used for PRs and stall detection.
 - Suggested weight: last non-deload session of that lift, **same template first** (so Upper A and
   Upper B OHP progress separately). All planned sets done at the top of the range → + weight jump,
@@ -37,22 +90,35 @@ Chosen over a native iPhone app because that needs the $99/yr Apple Developer Pr
   recently" if not done within the window.
 
 ## Code map
-- `src/types.ts` data shapes · `src/seed.ts` starting exercises & templates · `src/db.ts` database (Dexie)
-- `src/logic/calc.ts` all calculations · `src/logic/data.ts` start session, rotation, backup/restore, file save
-- `src/logic/backup.ts` backup format + CSV export
+- `src/types.ts` data shapes · `src/seed.ts` starting exercises, templates & the Upper/Lower split ·
+  `src/db.ts` database (Dexie, v2 upgrade)
+- `src/logic/calc.ts` lift calculations, PR helpers, bodyweight lookup · `src/logic/weight.ts` weigh-ins, weekly
+  averages, goals & status · `src/logic/splits.ts` split library actions · `src/logic/migrate.ts` v1 → v2
+- `src/logic/data.ts` start session, rotation, backup/restore, weigh-in & goal saves, file save
+- `src/logic/backup.ts` backup format (v2, reads v1) + CSV export
 - `src/screens/` Home, Workout (also used to view/edit past sessions), Calendar (month + week review),
-  Progress (charts), Plan (templates), Exercises (library), Settings
+  Progress (main list + lift detail), Bodyweight (detail), Plan (active split + session editor),
+  Splits (library + split editor), Exercises (library), Settings
+- `src/weight-ui.tsx` weight card, weigh-ins sheet, day editor, goal picker · `src/charts.tsx` SVG bodyweight
+  chart, mini bars, sparklines · `src/PRFlash.tsx` the gold PR flash · `src/ui.tsx` shared components ·
+  `src/format.ts` labels/date formatting · `src/hooks.ts` `useNow`
+- `src/index.css` colours: variables at the top (dark default, light via prefers-color-scheme); v2 styles at the end
 - `src/rest.ts` rest timer (stores end time, so it survives closing the app; beeps only while open)
-- `src/router.ts` hash routes like `#/progress/bench`
+- `src/router.ts` hash routes like `#/progress/bench`, `#/progress/bodyweight`, `#/splits/<id>`
 - `design/icon-1024.png` chosen app icon (Higgsfield, option 2 of 4 in `design/icon-options/`)
 - `.github/workflows/deploy.yml` tests + builds + publishes on every push to `main`
 
 ## Testing
-- `npm test` – 30 logic tests (Vitest).
-- `npm run e2e` – 4 click-through tests in WebKit at iPhone 15 size (Playwright): a full week of
-  sessions from scratch, 6 weeks of imported history (stall flag, suggestions, charts, calendar),
-  editing the plan, backup/CSV/settings. Screenshots land in `e2e/shots/` (git-ignored).
-- Verified the production build works offline (service worker) in a browser.
+- `npm test` – 56 logic tests (Vitest): calculations, weekly averages / status, bodyweight lookup, the v1→v2
+  migration (pure, backup file and a real Dexie upgrade), split copy/switch/rotation restart, backup round trip.
+- `npm run e2e` – 9 click-through tests in WebKit at iPhone 15 size, dark mode (Playwright): week from scratch
+  (weigh-in, PR flash), 6 weeks of history, plan editing, backup/CSV/settings, weigh-in + goal + bodyweight
+  page, Progress search/filters, split library, light mode, and a real-backup test. Screenshots land in
+  `e2e/shots/` (git-ignored).
+- Real-backup test: restores a COPY of Matt's backup from `GYM_BACKUP_COPY` (env var; defaults to a scratchpad
+  path) and skips itself when the file is missing (CI). Its screenshots go next to the copy, never into the
+  repo. Never put the real backup in the repo – it's public.
+- `npm run lint` (oxlint) clean; `npm run build` succeeds.
 - Not verifiable here: real iPhone home-screen install, share sheet → iCloud Drive, behaviour at the gym.
 
 ## Known limits / ideas for later

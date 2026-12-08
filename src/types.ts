@@ -30,9 +30,33 @@ export interface Template {
   id: string
   name: string
   kind: TemplateKind
-  order: number // position in the rotation
+  order: number // legacy (v1) rotation position; v2 uses the order of Split.templateIds
   inRotation: boolean
   slots: TemplateSlot[]
+}
+
+/** A training split: its sessions (templates) in rotation order and its weekly session target. */
+export interface Split {
+  id: string
+  name: string
+  weeklyTarget: number
+  templateIds: string[] // rotation order; every template belongs to exactly one split
+}
+
+/** One morning weigh-in per day. */
+export interface WeighIn {
+  date: string // 'YYYY-MM-DD' (local day) – the key
+  weight: number // lb
+}
+
+export type Phase = 'cut' | 'maintain' | 'bulk'
+
+/** Weight goal history: each entry applies from its start date until the next one. */
+export interface PhaseEntry {
+  id: string
+  phase: Phase
+  rate: number // lb per week (always positive; cut = losing, bulk = gaining; ignored for maintain)
+  startDate: string // 'YYYY-MM-DD'
 }
 
 export interface SetLog {
@@ -69,6 +93,8 @@ export interface Session {
   templateId: string | null
   templateName: string
   templateKind: TemplateKind
+  // Legacy (v1): bodyweight typed into the workout. v2 takes bodyweight from the weigh-ins
+  // (that day's, else the most recent earlier one) and leaves this null on new sessions.
   bodyweight: number | null
   deload: boolean
   notes: string
@@ -80,9 +106,11 @@ export interface Settings {
   restTimerOn: boolean
   restMainSec: number
   restOtherSec: number
-  weeklyTarget: number
+  weeklyTarget: number // legacy (v1) – the weekly target now lives on each Split
   stallWeeks: number
   lastBackupAt: string | null
+  activeSplitId: string | null
+  activeSince: string | null // ISO time the active split was switched to; rotation restarts from here
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -93,4 +121,6 @@ export const DEFAULT_SETTINGS: Settings = {
   weeklyTarget: 4,
   stallWeeks: 3,
   lastBackupAt: null,
+  activeSplitId: null,
+  activeSince: null,
 }

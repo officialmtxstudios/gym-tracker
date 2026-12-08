@@ -1,41 +1,83 @@
-import type { Exercise, Session, Settings, Template } from '../types'
+import type { Exercise, PhaseEntry, Session, Settings, Split, Template, WeighIn } from '../types'
 import { DEFAULT_SETTINGS } from '../types'
 import { bodyweights, epley, fmtTime, loadFor, round1 } from './calc'
+import { migrate } from './migrate'
 
+export const BACKUP_VERSION = 2
+
+/**
+ * Backup file. v1 (Nov 2026) had exercises, templates, sessions, settings. v2 adds weigh-ins,
+ * splits and the weight-goal history. v1 files still restore: they're upgraded on the way in.
+ */
 export interface BackupData {
   app: 'gym-tracker'
-  version: 1
+  version: 2
   exportedAt: string
   exercises: Exercise[]
   templates: Template[]
   sessions: Session[]
   settings: Settings
+  weighins: WeighIn[]
+  splits: Split[]
+  phases: PhaseEntry[]
 }
 
 export function buildBackup(
   data: Omit<BackupData, 'app' | 'version' | 'exportedAt'>,
   now = new Date(),
 ): BackupData {
-  return { app: 'gym-tracker', version: 1, exportedAt: now.toISOString(), ...data }
+  return { app: 'gym-tracker', version: BACKUP_VERSION, exportedAt: now.toISOString(), ...data }
 }
 
-/** Parses and sanity-checks a backup file. Throws a readable error if it isn't one. */
-export function parseBackup(text: string): BackupData {
+export interface ParsedBackup extends BackupData {
+  fromVersion: number
+  migratedWeighins: number // weigh-ins created from old workout bodyweights (v1 files)
+}
+
+const isDay = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+
+/** Parses, sanity-checks and (for old files) upgrades a backup. Throws a readable error if it isn't one. */
+export function parseBackup(text: string): ParsedBackup {
   let raw: unknown
   try {
     raw = JSON.parse(text)
   } catch {
     throw new Error("That file isn't a Gym Tracker backup (not valid JSON).")
   }
-  const d = raw as Partial<BackupData>
+  const d = raw as Partial<Omit<BackupData, 'version'>> & { version?: unknown }
   if (!d || d.app !== 'gym-tracker') throw new Error("That file isn't a Gym Tracker backup.")
-  if (d.version !== 1) throw new Error(`Unsupported backup version: ${String(d.version)}`)
+  if (d.version !== 1 && d.version !== 2) {
+    throw new Error(
+      typeof d.version === 'number' && d.version > BACKUP_VERSION
+        ? 'This backup was made by a newer version of the app. Reload the app to update it, then try again.'
+        : `Unsupported backup version: ${String(d.version)}`,
+    )
+  }
   if (!Array.isArray(d.exercises) || !Array.isArray(d.templates) || !Array.isArray(d.sessions)) {
     throw new Error('Backup is missing exercises, templates or sessions.')
   }
+  const fromV1 = d.version === 1
+  const weighins = (Array.isArray(d.weighins) ? d.weighins : []).filter(
+    (w) => w && isDay(w.date) && typeof w.weight === 'number' && w.weight > 0,
+  )
+  const splits = (Array.isArray(d.splits) ? d.splits : []).filter((s) => s && s.id && Array.isArray(s.templateIds))
+  const phases = (Array.isArray(d.phases) ? d.phases : []).filter((p) => p && p.id && isDay(p.startDate))
+  const settings: Settings = { ...DEFAULT_SETTINGS, ...(d.settings ?? {}), key: 'settings' }
+  const r = migrate({ templates: d.templates, sessions: d.sessions, settings, weighins, splits }, fromV1)
+  const updated = new Map(r.splitUpdates.map((s) => [s.id, s]))
   return {
-    ...(d as BackupData),
-    settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}), key: 'settings' },
+    app: 'gym-tracker',
+    version: BACKUP_VERSION,
+    exportedAt: typeof d.exportedAt === 'string' ? d.exportedAt : new Date().toISOString(),
+    exercises: d.exercises,
+    templates: d.templates,
+    sessions: d.sessions,
+    settings: r.settings,
+    weighins: [...weighins, ...r.newWeighins],
+    splits: [...splits.map((s) => updated.get(s.id) ?? s), ...r.newSplits],
+    phases,
+    fromVersion: d.version,
+    migratedWeighins: r.newWeighins.length,
   }
 }
 
@@ -45,14 +87,14 @@ const csvCell = (v: string | number | null | undefined) => {
 }
 
 /** One row per set (sled: one row per block). Opens in Numbers/Excel. */
-export function toCSV(sessions: Session[], exercises: Exercise[]): string {
+export function toCSV(sessions: Session[], exercises: Exercise[], weighins: WeighIn[] = []): string {
   const header = [
     'date', 'session', 'deload', 'bodyweight', 'exercise', 'set', 'weight_lb', 'reps', 'rir',
     'load_lb', 'est_1rm', 'sled_format', 'sled_time', 'exercise_notes', 'session_notes',
   ]
   const rows = [header.join(',')]
   const done = sessions.filter((s) => s.finishedAt).sort((a, b) => a.date.localeCompare(b.date))
-  const bws = bodyweights(done)
+  const bws = bodyweights(done, weighins)
   for (const s of done) {
     const date = s.date.slice(0, 10)
     const bw = bws.get(s.id) ?? null
@@ -60,7 +102,7 @@ export function toCSV(sessions: Session[], exercises: Exercise[]): string {
       if (e.skipped) continue
       const ex = exercises.find((x) => x.id === e.exerciseId)
       const name = ex?.name ?? e.exerciseId
-      const common = [date, s.templateName, s.deload ? 'yes' : '', s.bodyweight ?? '', name]
+      const common = [date, s.templateName, s.deload ? 'yes' : '', bw ?? '', name]
       if (ex?.kind === 'sled') {
         if (!e.sled?.done) continue
         rows.push(

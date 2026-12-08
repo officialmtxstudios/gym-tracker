@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { SEED_EXERCISES, SEED_TEMPLATES } from '../seed'
 import type { Entry, Session, SetLog } from '../types'
 import {
-  change4w, epley, fmtTime, liftHistory, liftStatus, parseTime, sessionPRs, suggest, weekStart, weekSummary,
-  weeklySeries,
+  bestSoFar, change4w, epley, fmtTime, liftHistory, liftStatus, parseTime, recentPRs, sessionPRs, suggest, weekStart,
+  weekSummary, weeklySeries,
 } from './calc'
 import { nextTemplate } from './data'
 
@@ -205,10 +205,36 @@ describe('rotation', () => {
       expect(nextTemplate(SEED_TEMPLATES, [s])?.id).toBe(order[(i + 1) % 4])
     })
   })
+  it('restarts at the first session for sessions before the split was made active', () => {
+    const before = session('2026-10-01T10:00', [], { templateId: 'upper_a' })
+    expect(nextTemplate(SEED_TEMPLATES, [before])?.id).toBe('lower_a')
+    expect(nextTemplate(SEED_TEMPLATES, [before], '2026-10-02T00:00:00.000Z')?.id).toBe('upper_a')
+    const after = session('2026-10-03T10:00', [], { templateId: 'upper_a' })
+    expect(nextTemplate(SEED_TEMPLATES, [before, after], '2026-10-02T00:00:00.000Z')?.id).toBe('lower_a')
+  })
+  it('follows the order it is given (the split order), not the legacy order field', () => {
+    const reordered = [SEED_TEMPLATES[2], SEED_TEMPLATES[0], SEED_TEMPLATES[3], SEED_TEMPLATES[1]] // UB, UA, LB, LA
+    expect(nextTemplate(reordered, [])?.id).toBe('upper_b')
+    expect(nextTemplate(reordered, [session('2026-10-01T10:00', [], { templateId: 'upper_a' })])?.id).toBe('lower_b')
+  })
   it('ignores free workouts and skips templates taken out of the rotation', () => {
     const t = SEED_TEMPLATES.map((x) => (x.id === 'lower_a' ? { ...x, inRotation: false } : x))
     const s = [session('2026-10-01T10:00', [], { templateId: 'upper_a' }), session('2026-10-02T10:00', [], { templateId: null })]
     expect(nextTemplate(t, s)?.id).toBe('upper_b')
+  })
+})
+
+describe('PR helpers', () => {
+  it('finds the best set so far and new bests in the last 14 days', () => {
+    const a = session('2026-11-02T10:00', [{ sets: sets(200, 5, 5) }])
+    const b = session('2026-11-20T10:00', [{ sets: sets(205, 5, 4) }]) // PR
+    const c = session('2026-11-27T10:00', [{ sets: sets(200, 5) }]) // not a PR
+    const h = liftHistory([a, b, c], exercise('bench'))
+    expect(bestSoFar(h)?.set).toEqual({ weight: 205, reps: 5 })
+    expect(bestSoFar([])).toBeNull()
+    const prs = recentPRs([a, b, c], SEED_EXERCISES, new Date('2026-12-01T12:00'))
+    expect(prs.map((p) => [p.exerciseId, p.sessionId, p.set])).toEqual([['bench', b.id, { weight: 205, reps: 5 }]])
+    expect(recentPRs([a, b, c], SEED_EXERCISES, new Date('2026-12-10T12:00'))).toEqual([])
   })
 })
 

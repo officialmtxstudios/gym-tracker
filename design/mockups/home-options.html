@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gym Tracker – Home look options</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 20px 40px; background: #050608; color: #eef0f3;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; text-align: center; }
+  .intro { text-align: center; color: #8b93a1; margin: 0 0 26px; font-size: 14px; }
+  .row { display: flex; gap: 28px; justify-content: center; flex-wrap: wrap; }
+  .opt { width: 390px; }
+  .opt-title { font-weight: 700; font-size: 17px; margin: 0 0 2px; }
+  .opt-sub { color: #8b93a1; font-size: 13px; margin: 0 0 12px; min-height: 34px; }
+  .phone {
+    width: 390px; height: 844px; border-radius: 44px; overflow: hidden; position: relative;
+    border: 1px solid #2a2e36; box-shadow: 0 20px 60px rgba(0,0,0,.6);
+  }
+  .screen { padding: 54px 14px 100px; height: 100%; overflow: hidden; }
+  .top { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 14px; }
+  .top h2 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.5px; }
+  .top span { font-size: 13px; }
+  .card { border-radius: 18px; padding: 14px 16px; margin-bottom: 12px; position: relative; }
+  .label { font-size: 11px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; margin: 0 0 6px; }
+  .wt-row { display: flex; justify-content: space-between; align-items: flex-end; }
+  .big { font-size: 34px; font-weight: 800; letter-spacing: -1px; line-height: 1; }
+  .big small { font-size: 15px; font-weight: 600; margin-left: 2px; }
+  .sub { font-size: 13px; margin-top: 4px; }
+  .badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 99px; }
+  .bars { display: flex; align-items: flex-end; gap: 5px; height: 46px; }
+  .bars i { display: block; width: 12px; border-radius: 4px 4px 2px 2px; }
+  .hero h3 { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -.5px; }
+  .hero p { margin: 4px 0 12px; font-size: 13px; }
+  .btn { display: block; width: 100%; border: 0; border-radius: 14px; padding: 14px; font-size: 17px; font-weight: 700; text-align: center; }
+  .alt { text-align: center; font-size: 14px; font-weight: 600; margin-top: 10px; }
+  .week { display: flex; align-items: center; gap: 7px; margin: 2px 0 10px; }
+  .week b { width: 22px; height: 22px; border-radius: 50%; display: inline-block; }
+  .week strong { margin-left: 6px; font-size: 16px; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .tile { border-radius: 12px; padding: 8px 10px; }
+  .tile small { display: block; font-size: 11px; }
+  .tile strong { font-size: 16px; }
+  .lift { display: flex; align-items: center; gap: 10px; padding: 9px 0; font-size: 15px; }
+  .lift .n { flex: 1; font-weight: 600; }
+  .lift .v { font-weight: 700; }
+  .lift .d { width: 40px; text-align: right; font-weight: 700; font-size: 14px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; }
+  .ctitle { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .ctitle h4 { margin: 0; font-size: 18px; }
+  .ctitle span { font-size: 12px; }
+  .tabbar {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 84px; display: flex; justify-content: space-around;
+    padding-top: 10px; font-size: 11px; font-weight: 600; backdrop-filter: blur(12px);
+  }
+  .tabbar div { text-align: center; }
+  .tabbar div::before { content: ''; display: block; width: 22px; height: 22px; border-radius: 7px; margin: 0 auto 4px; background: currentColor; opacity: .85; }
+
+  /* ---------- A: Glow ---------- */
+  .A { background: #0b0d12; }
+  .A .top span { color: #8b93a1; }
+  .A .card { background: #161a22; }
+  .A .label { color: #8b93a1; }
+  .A .weight { background: linear-gradient(160deg, #10292b, #141a20 70%); border: 1px solid #1f4a4a; }
+  .A .weight .label { color: #2dd4bf; }
+  .A .weight .sub { color: #9fb3b6; }
+  .A .weight .badge { background: rgba(45,212,191,.15); color: #2dd4bf; }
+  .A .bars i { background: #2dd4bf; opacity: .85; }
+  .A .bars i.part { opacity: .3; }
+  .A .hero { border: 1px solid rgba(255,122,26,.55); box-shadow: 0 0 0 1px rgba(255,122,26,.15), 0 0 32px rgba(255,122,26,.22); }
+  .A .hero .label { color: #ff9a4d; }
+  .A .hero p { color: #8b93a1; }
+  .A .hero .tag { color: #6aa8ff; }
+  .A .btn { background: linear-gradient(180deg, #ff8a33, #f2680c); color: #1a0d00; box-shadow: 0 6px 20px rgba(255,122,26,.35); }
+  .A .alt { color: #ff9a4d; }
+  .A .week b { border: 2px solid #3a404c; }
+  .A .week b.up { background: #4c9aff; border-color: #4c9aff; }
+  .A .week b.lo { background: #a78bfa; border-color: #a78bfa; }
+  .A .tile { background: #1e232d; }
+  .A .tile small { color: #8b93a1; }
+  .A .tile.pr strong { color: #fbbf24; }
+  .A .tile.up strong { color: #6aa8ff; }
+  .A .tile.lo strong { color: #b9a3ff; }
+  .A .ctitle span { color: #8b93a1; }
+  .A .lift { border-bottom: 1px solid #232833; }
+  .A .pos { color: #3ecf8e; } .A .neg { color: #ff5d5d; }
+  .A .tabbar { background: rgba(14,16,21,.88); border-top: 1px solid #232833; color: #6b7280; }
+  .A .tabbar .on { color: #ff7a1a; }
+
+  /* ---------- B: Bold blocks ---------- */
+  .B { background: #0d0e12; }
+  .B .top span { color: #9aa0ab; }
+  .B .card { background: #17191f; }
+  .B .label { color: rgba(255,255,255,.75); }
+  .B .hero { background: linear-gradient(135deg, #ff8a2b 0%, #ff5f3a 55%, #e8436b 100%); color: #fff; }
+  .B .hero p { color: rgba(255,255,255,.85); }
+  .B .btn { background: #fff; color: #e2531f; }
+  .B .alt { color: #fff; opacity: .9; }
+  .B .weight { background: linear-gradient(135deg, #0ea5a0, #0f766e 60%, #155e75); color: #fff; }
+  .B .weight .sub { color: rgba(255,255,255,.85); }
+  .B .weight .badge { background: rgba(255,255,255,.22); color: #fff; }
+  .B .bars i { background: rgba(255,255,255,.9); }
+  .B .bars i.part { opacity: .4; }
+  .B .week b { background: #2a2d36; }
+  .B .week b.up { background: #3b82f6; }
+  .B .week b.lo { background: #8b5cf6; }
+  .B .tile { color: #fff; }
+  .B .tile small { color: rgba(255,255,255,.8); }
+  .B .tile.pr { background: linear-gradient(135deg, #f59e0b, #d97706); }
+  .B .tile.up { background: linear-gradient(135deg, #3b82f6, #2563eb); }
+  .B .tile.lo { background: linear-gradient(135deg, #8b5cf6, #6d28d9); }
+  .B .ctitle span { color: #9aa0ab; }
+  .B .lift { border-bottom: 1px solid #24272f; }
+  .B .lift .v { background: #22252d; padding: 2px 8px; border-radius: 8px; }
+  .B .pos { color: #34d399; } .B .neg { color: #fb7185; }
+  .B .tabbar { background: rgba(13,14,18,.9); border-top: 1px solid #24272f; color: #6b7280; }
+  .B .tabbar .on { color: #ff6a2e; }
+
+  /* ---------- C: Clean accents ---------- */
+  .C { background: #101114; }
+  .C .top span { color: #8b93a1; }
+  .C .card { background: #1a1c21; border-left: 4px solid transparent; }
+  .C .label { color: #8b93a1; }
+  .C .weight { border-left-color: #2dd4bf; }
+  .C .weight .big { color: #5eead4; }
+  .C .weight .sub { color: #8b93a1; }
+  .C .weight .badge { background: transparent; color: #3ecf8e; border: 1px solid #3ecf8e; }
+  .C .bars i { background: #2dd4bf; }
+  .C .bars i.part { opacity: .35; }
+  .C .hero { border-left-color: #ff7a1a; }
+  .C .hero h3 { color: #ff8a33; }
+  .C .hero p { color: #8b93a1; }
+  .C .btn { background: #ff7a1a; color: #1a0d00; }
+  .C .alt { color: #ff8a33; }
+  .C .wk { border-left-color: #4c9aff; }
+  .C .week b { border: 2px solid #3a3f4a; }
+  .C .week b.up { background: #4c9aff; border-color: #4c9aff; }
+  .C .week b.lo { background: #a78bfa; border-color: #a78bfa; }
+  .C .tile { background: #22252b; border-top: 3px solid; }
+  .C .tile small { color: #8b93a1; }
+  .C .tile.pr { border-color: #fbbf24; } .C .tile.pr strong { color: #fbbf24; }
+  .C .tile.up { border-color: #4c9aff; }
+  .C .tile.lo { border-color: #a78bfa; }
+  .C .lifts { border-left-color: #fbbf24; }
+  .C .ctitle span { color: #8b93a1; }
+  .C .lift { border-bottom: 1px solid #262930; }
+  .C .pos { color: #3ecf8e; } .C .neg { color: #ff5d5d; }
+  .C .tabbar { background: rgba(16,17,20,.92); border-top: 1px solid #262930; color: #6b7280; }
+  .C .tabbar .on { color: #ff7a1a; }
+
+  .g { background: #3ecf8e; } .r { background: #ff5d5d; } .y { background: #f5b942; }
+</style>
+</head>
+<body>
+<h1>Home screen – pick a look</h1>
+<p class="intro">Same content in all three. Orange stays the main colour; teal = bodyweight, blue = upper, purple = lower, gold = PRs. Example numbers only.</p>
+
+<div class="row">
+  <!-- ================= A ================= -->
+  <div class="opt">
+    <p class="opt-title">A · Glow</p>
+    <p class="opt-sub">Closest to today. Dark cards, a glowing orange edge on "Next up", colour used for numbers and small highlights.</p>
+    <div class="phone A"><div class="screen">
+      <div class="top"><h2>Gym Tracker</h2><span>Mon, Dec 7</span></div>
+
+      <div class="card weight">
+        <p class="label">Morning weigh-in · Cut</p>
+        <div class="wt-row">
+          <div>
+            <div class="big">198.4<small>lb</small></div>
+            <div class="sub">Week avg 198.9 · <b>−0.9 lb</b> vs last week</div>
+          </div>
+          <div class="bars"><i style="height:44px"></i><i style="height:38px"></i><i style="height:33px"></i><i style="height:26px"></i><i class="part" style="height:20px"></i></div>
+        </div>
+        <div style="margin-top:9px"><span class="badge">On track · goal −1 lb/wk</span></div>
+      </div>
+
+      <div class="card hero">
+        <p class="label">Next up · <span class="tag">Upper</span></p>
+        <h3>Upper A</h3>
+        <p>Weighted pull-up · Flat bench · Barbell row · OHP · Weighted dip</p>
+        <div class="btn">Start Upper A</div>
+        <div class="alt">Do a different session</div>
+      </div>
+
+      <div class="card">
+        <div class="ctitle"><h4>This week</h4><span>Calendar ›</span></div>
+        <div class="week"><b class="up"></b><b class="lo"></b><b></b><b></b><strong>2 / 4</strong></div>
+        <div class="tiles">
+          <div class="tile pr"><small>New bests</small><strong>3</strong></div>
+          <div class="tile up"><small>Last upper</small><strong>2 days</strong></div>
+          <div class="tile lo"><small>Last lower</small><strong>Yesterday</strong></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="ctitle"><h4>Lifts</h4><span>est. 1RM · 4 wk</span></div>
+        <div class="lift"><span class="dot g"></span><span class="n">Back squat</span><span class="v">330 lb</span><span class="d pos">+48</span></div>
+        <div class="lift"><span class="dot r"></span><span class="n">Flat bench press</span><span class="v">233 lb</span><span class="d neg">−1</span></div>
+        <div class="lift"><span class="dot y"></span><span class="n">Overhead press</span><span class="v">180 lb</span><span class="d pos">+4</span></div>
+      </div>
+    </div>
+    <div class="tabbar"><div class="on">Home</div><div>Calendar</div><div>Progress</div><div>Plan</div><div>Settings</div></div>
+    </div>
+  </div>
+
+  <!-- ================= B ================= -->
+  <div class="opt">
+    <p class="opt-title">B · Bold blocks</p>
+    <p class="opt-sub">Most colourful. Big gradient cards for "Next up" and bodyweight, solid coloured tiles. Feels like a fitness app.</p>
+    <div class="phone B"><div class="screen">
+      <div class="top"><h2>Gym Tracker</h2><span>Mon, Dec 7</span></div>
+
+      <div class="card weight">
+        <p class="label">Morning weigh-in · Cut</p>
+        <div class="wt-row">
+          <div>
+            <div class="big">198.4<small>lb</small></div>
+            <div class="sub">Week avg 198.9 · <b>−0.9 lb</b> vs last week</div>
+          </div>
+          <div class="bars"><i style="height:44px"></i><i style="height:38px"></i><i style="height:33px"></i><i style="height:26px"></i><i class="part" style="height:20px"></i></div>
+        </div>
+        <div style="margin-top:9px"><span class="badge">✓ On track · goal −1 lb/wk</span></div>
+      </div>
+
+      <div class="card hero">
+        <p class="label">Next up · Upper</p>
+        <h3>Upper A</h3>
+        <p>Weighted pull-up · Flat bench · Barbell row · OHP · Weighted dip</p>
+        <div class="btn">Start Upper A</div>
+        <div class="alt">Do a different session</div>
+      </div>
+
+      <div class="card">
+        <div class="ctitle"><h4>This week</h4><span>Calendar ›</span></div>
+        <div class="week"><b class="up"></b><b class="lo"></b><b></b><b></b><strong>2 / 4</strong></div>
+        <div class="tiles">
+          <div class="tile pr"><small>New bests</small><strong>3</strong></div>
+          <div class="tile up"><small>Last upper</small><strong>2 days</strong></div>
+          <div class="tile lo"><small>Last lower</small><strong>Yesterday</strong></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="ctitle"><h4>Lifts</h4><span>est. 1RM · 4 wk</span></div>
+        <div class="lift"><span class="dot g"></span><span class="n">Back squat</span><span class="v">330 lb</span><span class="d pos">+48</span></div>
+        <div class="lift"><span class="dot r"></span><span class="n">Flat bench press</span><span class="v">233 lb</span><span class="d neg">−1</span></div>
+      </div>
+    </div>
+    <div class="tabbar"><div class="on">Home</div><div>Calendar</div><div>Progress</div><div>Plan</div><div>Settings</div></div>
+    </div>
+  </div>
+
+  <!-- ================= C ================= -->
+  <div class="opt">
+    <p class="opt-title">C · Clean accents</p>
+    <p class="opt-sub">Calmest. Plain dark cards, each with a coloured stripe down the left and coloured headline numbers.</p>
+    <div class="phone C"><div class="screen">
+      <div class="top"><h2>Gym Tracker</h2><span>Mon, Dec 7</span></div>
+
+      <div class="card weight">
+        <p class="label">Morning weigh-in · Cut</p>
+        <div class="wt-row">
+          <div>
+            <div class="big">198.4<small>lb</small></div>
+            <div class="sub">Week avg 198.9 · <b>−0.9 lb</b> vs last week</div>
+          </div>
+          <div class="bars"><i style="height:44px"></i><i style="height:38px"></i><i style="height:33px"></i><i style="height:26px"></i><i class="part" style="height:20px"></i></div>
+        </div>
+        <div style="margin-top:9px"><span class="badge">On track · goal −1 lb/wk</span></div>
+      </div>
+
+      <div class="card hero">
+        <p class="label">Next up · Upper</p>
+        <h3>Upper A</h3>
+        <p>Weighted pull-up · Flat bench · Barbell row · OHP · Weighted dip</p>
+        <div class="btn">Start Upper A</div>
+        <div class="alt">Do a different session</div>
+      </div>
+
+      <div class="card wk">
+        <div class="ctitle"><h4>This week</h4><span>Calendar ›</span></div>
+        <div class="week"><b class="up"></b><b class="lo"></b><b></b><b></b><strong>2 / 4</strong></div>
+        <div class="tiles">
+          <div class="tile pr"><small>New bests</small><strong>3</strong></div>
+          <div class="tile up"><small>Last upper</small><strong>2 days</strong></div>
+          <div class="tile lo"><small>Last lower</small><strong>Yesterday</strong></div>
+        </div>
+      </div>
+
+      <div class="card lifts">
+        <div class="ctitle"><h4>Lifts</h4><span>est. 1RM · 4 wk</span></div>
+        <div class="lift"><span class="dot g"></span><span class="n">Back squat</span><span class="v">330 lb</span><span class="d pos">+48</span></div>
+        <div class="lift"><span class="dot r"></span><span class="n">Flat bench press</span><span class="v">233 lb</span><span class="d neg">−1</span></div>
+        <div class="lift"><span class="dot y"></span><span class="n">Overhead press</span><span class="v">180 lb</span><span class="d pos">+4</span></div>
+      </div>
+    </div>
+    <div class="tabbar"><div class="on">Home</div><div>Calendar</div><div>Progress</div><div>Plan</div><div>Settings</div></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

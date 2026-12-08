@@ -1,12 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, getSettings } from '../db'
 import { back, go } from '../router'
-import type { Entry, Exercise, Session, SetLog, Settings } from '../types'
-import { dayKey, fmtNum, fmtTime, liftHistory, parseTime, sessionPRs, suggest } from '../logic/calc'
+import type { Entry, Exercise, Session, SetLog, Settings, WeighIn } from '../types'
+import {
+  beats, bestSoFar, bodyweightOn, dayKey, epley, fmtNum, fmtTime, liftHistory, loadFor, parseTime, sessionPRs, setScore,
+  sortWeighins, suggest,
+} from '../logic/calc'
 import { buildEntry } from '../logic/data'
 import { startRest, stopRest } from '../rest'
-import { BackButton, ExercisePicker, Header, NumInput, Sheet, Toggle, fmtDate, useNow } from '../ui'
+import { fmtDate, fmtDay } from '../format'
+import { useNow } from '../hooks'
+import { PRFlash, type PRInfo } from '../PRFlash'
+import { BackButton, ExercisePicker, Header, NumInput, PRBadge, Sheet, Toggle } from '../ui'
 
 const WEIGHT_LABEL: Record<Exercise['kind'], string> = {
   barbell: 'lb',
@@ -32,6 +38,10 @@ export default function Workout({ id }: { id: string }) {
     [s?.templateId],
   )
   const settings = useLiveQuery(getSettings, [])
+  const weighinsQ = useLiveQuery(() => db.weighins.toArray(), [])
+  const weighins = useMemo(() => sortWeighins(weighinsQ ?? []), [weighinsQ])
+  const [pr, setPR] = useState<PRInfo | null>(null)
+  const clearPR = useCallback(() => setPR(null), [])
   const [picker, setPicker] = useState<{ mode: 'add' } | { mode: 'swap'; idx: number } | null>(null)
   const [menuIdx, setMenuIdx] = useState<number | null>(null)
   const [summary, setSummary] = useState<{ prs: string[]; minutes: number; sets: number } | null>(null)
@@ -42,7 +52,7 @@ export default function Workout({ id }: { id: string }) {
     [allSessions, id, s],
   )
 
-  if (s === undefined || !allSessions) return <div className="page" />
+  if (s === undefined || !allSessions || !weighinsQ) return <div className="page" />
   if (s === null)
     return (
       <div className="page">
@@ -74,12 +84,12 @@ export default function Workout({ id }: { id: string }) {
     const old = s.entries[idx]
     if ((old.sets.some((x) => x.done) || old.sled?.done) && !confirm('Replace the sets you already logged for this exercise?'))
       return
-    const fresh = buildEntry(ex, targetFor(old, ex), null, s.templateId, prior)
+    const fresh = buildEntry(ex, targetFor(old, ex), null, s.templateId, prior, weighins)
     updateEntry(idx, (e) => Object.assign(e, { ...fresh, id: old.id, slotId: old.slotId, notes: old.notes }))
   }
 
   const addExercise = (ex: Exercise) => {
-    const entry = buildEntry(ex, targetFor(null, ex), null, s.templateId, prior)
+    const entry = buildEntry(ex, targetFor(null, ex), null, s.templateId, prior, weighins)
     update((d) => d.entries.push(entry))
   }
 
@@ -90,7 +100,7 @@ export default function Workout({ id }: { id: string }) {
       d.finishedAt = new Date().toISOString()
     })
     stopRest()
-    const prs = sessionPRs(ref.current!, allSessions, exercises)
+    const prs = sessionPRs(ref.current!, allSessions, exercises, weighins)
     setSummary({ prs, sets, minutes: Math.round((Date.now() - new Date(s.date).getTime()) / 60000) })
   }
 
@@ -103,11 +113,25 @@ export default function Workout({ id }: { id: string }) {
 
   const menuEntry = menuIdx !== null ? s.entries[menuIdx] : null
   const menuEx = menuEntry ? exById(menuEntry.exerciseId) : undefined
+  // Bodyweight for this workout: that day's weigh-in, else the most recent earlier one.
+  const day = dayKey(new Date(s.date))
+  const bwEntry = bodyweightOn(day, weighins)
+  const bodyweight = bwEntry?.weight ?? s.bodyweight ?? null
+  const bwSource = bwEntry
+    ? bwEntry.date === day
+      ? live
+        ? 'this morning'
+        : 'that morning'
+      : `from ${fmtDay(bwEntry.date, { month: 'short', day: 'numeric' })}`
+    : s.bodyweight
+      ? 'entered in workout'
+      : null
+
   const alternatives = (e: Entry) =>
     (template?.slots.find((sl) => sl.id === e.slotId)?.exerciseIds ?? []).filter((x) => x !== e.exerciseId)
 
   return (
-    <div className="page workout">
+    <div className={`page workout kind-${s.templateKind}`}>
       <Header
         title={s.templateName}
         left={<BackButton onClick={() => (live ? go('/') : back('/calendar'))} label={live ? 'Home' : 'Back'} />}
@@ -141,16 +165,15 @@ export default function Workout({ id }: { id: string }) {
             />
           </label>
         )}
-        <div className="field-row">
-          <span>Bodyweight (lb)</span>
-          <NumInput
-            label="Bodyweight"
-            blankZero
-            value={s.bodyweight ?? 0}
-            step={1}
-            onChange={(v) => update((d) => void (d.bodyweight = v || null))}
-          />
-        </div>
+        <p className="bw-line" aria-label="Bodyweight">
+          {bodyweight !== null ? (
+            <>
+              Bodyweight <strong>{fmtNum(bodyweight)} lb</strong> <span className="muted">({bwSource})</span>
+            </>
+          ) : (
+            <span className="muted">No weigh-in yet – log one on Home (used for pull-ups and dips).</span>
+          )}
+        </p>
         <Toggle label="Deload session" checked={s.deload} onChange={(v) => update((d) => void (d.deload = v))} />
       </section>
 
@@ -183,6 +206,9 @@ export default function Workout({ id }: { id: string }) {
             templateId={s.templateId}
             live={live}
             settings={settings}
+            weighins={weighins}
+            bodyweight={bodyweight}
+            onPR={setPR}
             onChange={(fn) => updateEntry(idx, fn)}
             onMenu={() => setMenuIdx(idx)}
             hasAlternatives={alternatives(entry).length > 0}
@@ -355,10 +381,12 @@ export default function Workout({ id }: { id: string }) {
             <p>{summary.sets} working sets logged</p>
             {summary.prs.length > 0 ? (
               <>
-                <p className="label">New bests 🎉</p>
-                <ul className="plain">
+                <p className="label gold">New bests</p>
+                <ul className="pr-list">
                   {summary.prs.map((pid) => (
-                    <li key={pid}>{exById(pid)?.name}</li>
+                    <li key={pid}>
+                      <PRBadge /> {exById(pid)?.name}
+                    </li>
                   ))}
                 </ul>
               </>
@@ -371,6 +399,7 @@ export default function Workout({ id }: { id: string }) {
           </div>
         )}
       </Sheet>
+      <PRFlash pr={pr} onDone={clearPR} />
     </div>
   )
 }
@@ -392,6 +421,9 @@ function EntryCard({
   templateId,
   live,
   settings,
+  weighins,
+  bodyweight,
+  onPR,
   onChange,
   onMenu,
   hasAlternatives,
@@ -402,12 +434,20 @@ function EntryCard({
   templateId: string | null
   live: boolean
   settings: Settings | undefined
+  weighins: WeighIn[]
+  bodyweight: number | null
+  onPR: (pr: PRInfo) => void
   onChange: (fn: (e: Entry) => void) => void
   onMenu: () => void
   hasAlternatives: boolean
 }) {
   const [showNotes, setShowNotes] = useState(!!entry.notes)
-  const hist = useMemo(() => liftHistory(prior, ex), [prior, ex])
+  const hist = useMemo(() => liftHistory(prior, ex, weighins), [prior, ex, weighins])
+  // Best so far before this workout (null = first time, so nothing to beat yet).
+  const best = useMemo(() => (ex.kind === 'sled' ? null : bestSoFar(hist)), [hist, ex.kind])
+  const scoreOf = (set: SetLog) => setScore(loadFor(ex.kind, set.weight, bodyweight), set.reps)
+  const isPR = (set: SetLog) => !!best && set.done && set.reps > 0 && beats(scoreOf(set), best.score)
+  const hasPR = entry.sets.some(isPR)
   const last =
     [...hist].reverse().find((p) => !p.deload && templateId && p.templateId === templateId) ??
     [...hist].reverse().find((p) => !p.deload)
@@ -417,9 +457,25 @@ function EntryCard({
   )
 
   const tick = (i: number) => {
-    const turningOn = !entry.sets[i].done
+    const set = entry.sets[i]
+    const turningOn = !set.done
     onChange((e) => void (e.sets[i].done = turningOn))
     if (turningOn && live && settings?.restTimerOn) startRest(ex.isMain ? settings.restMainSec : settings.restOtherSec)
+    // Big moment: this set beats the lift's best (including earlier sets today).
+    if (turningOn && live && best && set.reps > 0) {
+      const today = Math.max(best.score, ...entry.sets.filter((x, j) => j !== i && x.done && x.reps > 0).map(scoreOf))
+      const score = scoreOf(set)
+      if (beats(score, today)) {
+        onPR({
+          key: Date.now(),
+          name: ex.name,
+          set: { weight: set.weight, reps: set.reps },
+          prefix: ex.kind === 'weighted_bw' ? '+' : '',
+          e1rm: epley(loadFor(ex.kind, set.weight, bodyweight), set.reps),
+          prev: best.set,
+        })
+      }
+    }
   }
   const setWeight = (i: number, v: number) =>
     onChange((e) => {
@@ -439,7 +495,7 @@ function EntryCard({
           </h3>
         </button>
         <span className="muted small">
-          {ex.kind === 'sled' ? '' : `${entry.repMin}–${entry.repMax} reps`}
+          {hasPR && <PRBadge />} {ex.kind === 'sled' ? '' : `${entry.repMin}–${entry.repMax} reps`}
         </span>
       </div>
       {last && ex.kind !== 'sled' && (
@@ -465,6 +521,7 @@ function EntryCard({
               key={i}
               n={i + 1}
               set={set}
+              pr={isPR(set)}
               blankZero={ex.kind !== 'weighted_bw'}
               onWeight={(v) => setWeight(i, v)}
               onReps={(v) => onChange((e) => void (e.sets[i].reps = v))}
@@ -511,6 +568,7 @@ function EntryCard({
 function SetRow({
   n,
   set,
+  pr,
   blankZero,
   onWeight,
   onReps,
@@ -519,6 +577,7 @@ function SetRow({
 }: {
   n: number
   set: SetLog
+  pr: boolean
   blankZero: boolean
   onWeight: (v: number) => void
   onReps: (v: number) => void
@@ -527,7 +586,7 @@ function SetRow({
 }) {
   const nextRir = set.rir === null ? 0 : set.rir >= 4 ? null : set.rir + 1
   return (
-    <div className={`set-grid ${set.done ? 'done' : ''}`}>
+    <div className={`set-grid ${set.done ? 'done' : ''} ${pr ? 'pr' : ''}`}>
       <NumInput label={`Set ${n} weight`} value={set.weight} step={5} onChange={onWeight} blankZero={blankZero} />
       <NumInput label={`Set ${n} reps`} value={set.reps} step={1} decimal={false} onChange={onReps} className="reps" />
       <button className={`rir ${set.rir === null ? 'empty' : ''}`} aria-label={`Set ${n} RIR`} onClick={() => onRir(nextRir)}>

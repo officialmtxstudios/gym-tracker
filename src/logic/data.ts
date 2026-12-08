@@ -1,7 +1,7 @@
 // Database-level actions shared by the screens.
 import { db, getSettings, newId, updateSettings } from '../db'
-import type { Entry, Exercise, Session, Template, TemplateSlot } from '../types'
-import { buildBackup, parseBackup, toCSV, type BackupData } from './backup'
+import type { Entry, Exercise, Phase, Session, Template, TemplateSlot, WeighIn } from '../types'
+import { buildBackup, parseBackup, toCSV, type BackupData, type ParsedBackup } from './backup'
 import { liftHistory, suggest } from './calc'
 
 export async function activeSession(): Promise<Session | undefined> {
@@ -9,12 +9,17 @@ export async function activeSession(): Promise<Session | undefined> {
   return all.find((s) => !s.finishedAt)
 }
 
-/** Next template in the rotation after the most recent finished session. */
-export function nextTemplate(templates: Template[], sessions: Session[]): Template | undefined {
-  const rotation = templates.filter((t) => t.inRotation).sort((a, b) => a.order - b.order)
+/**
+ * Next template in the rotation after the most recent finished session. `templates` must be in
+ * rotation order (the active split's order). Sessions before `since` (when the split was made
+ * active) are ignored, so switching splits restarts the rotation at the first session.
+ */
+export function nextTemplate(templates: Template[], sessions: Session[], since: string | null = null): Template | undefined {
+  const rotation = templates.filter((t) => t.inRotation)
   if (rotation.length === 0) return undefined
+  const sinceMs = since ? new Date(since).getTime() : -Infinity
   const last = sessions
-    .filter((s) => s.finishedAt && s.templateId)
+    .filter((s) => s.finishedAt && s.templateId && new Date(s.date).getTime() >= sinceMs)
     .sort((a, b) => b.date.localeCompare(a.date))
     .find((s) => rotation.some((t) => t.id === s.templateId))
   if (!last) return rotation[0]
@@ -28,8 +33,9 @@ export function buildEntry(
   slot: TemplateSlot | null,
   templateId: string | null,
   sessions: Session[],
+  weighins: WeighIn[] = [],
 ): Entry {
-  const s = suggest(exercise, target, templateId, liftHistory(sessions, exercise))
+  const s = suggest(exercise, target, templateId, liftHistory(sessions, exercise, weighins))
   return {
     id: newId(),
     exerciseId: exercise.id,
@@ -44,14 +50,15 @@ export function buildEntry(
 }
 
 export async function startSession(template: Template | null): Promise<Session> {
-  const [exercises, sessions] = await Promise.all([db.exercises.toArray(), db.sessions.toArray()])
-  const lastBw = sessions
-    .filter((s) => s.bodyweight)
-    .sort((a, b) => b.date.localeCompare(a.date))[0]?.bodyweight ?? null
+  const [exercises, sessions, weighins] = await Promise.all([
+    db.exercises.toArray(),
+    db.sessions.toArray(),
+    db.weighins.toArray(),
+  ])
   const entries: Entry[] = []
   for (const slot of template?.slots ?? []) {
     const ex = exercises.find((e) => e.id === slot.exerciseIds[0])
-    if (ex) entries.push(buildEntry(ex, slot, slot, template?.id ?? null, sessions))
+    if (ex) entries.push(buildEntry(ex, slot, slot, template?.id ?? null, sessions, weighins))
   }
   const session: Session = {
     id: newId(),
@@ -60,7 +67,7 @@ export async function startSession(template: Template | null): Promise<Session> 
     templateId: template?.id ?? null,
     templateName: template?.name ?? 'Free workout',
     templateKind: template?.kind ?? 'other',
-    bodyweight: lastBw,
+    bodyweight: null, // v2: comes from the morning weigh-ins
     deload: false,
     notes: '',
     entries,
@@ -70,31 +77,65 @@ export async function startSession(template: Template | null): Promise<Session> 
 }
 
 export async function exportBackup(): Promise<BackupData> {
-  const [exercises, templates, sessions, settings] = await Promise.all([
+  const [exercises, templates, sessions, settings, weighins, splits, phases] = await Promise.all([
     db.exercises.toArray(),
     db.templates.toArray(),
     db.sessions.toArray(),
     getSettings(),
+    db.weighins.toArray(),
+    db.splits.toArray(),
+    db.phases.toArray(),
   ])
-  return buildBackup({ exercises, templates, sessions, settings })
+  return buildBackup({ exercises, templates, sessions, settings, weighins, splits, phases })
 }
 
 export async function exportCSV(): Promise<string> {
-  const [exercises, sessions] = await Promise.all([db.exercises.toArray(), db.sessions.toArray()])
-  return toCSV(sessions, exercises)
+  const [exercises, sessions, weighins] = await Promise.all([
+    db.exercises.toArray(),
+    db.sessions.toArray(),
+    db.weighins.toArray(),
+  ])
+  return toCSV(sessions, exercises, weighins)
 }
 
-/** Replaces everything in the app with the backup's contents. */
-export async function importBackup(text: string): Promise<BackupData> {
+const ALL_TABLES = () => [db.exercises, db.templates, db.sessions, db.settings, db.weighins, db.splits, db.phases]
+
+/** Replaces everything in the app with the backup's contents (old v1 files are upgraded first). */
+export async function importBackup(text: string): Promise<ParsedBackup> {
   const data = parseBackup(text)
-  await db.transaction('rw', [db.exercises, db.templates, db.sessions, db.settings], async () => {
-    await Promise.all([db.exercises.clear(), db.templates.clear(), db.sessions.clear(), db.settings.clear()])
+  await db.transaction('rw', ALL_TABLES(), async () => {
+    await Promise.all(ALL_TABLES().map((t) => t.clear()))
     await db.exercises.bulkAdd(data.exercises)
     await db.templates.bulkAdd(data.templates)
     await db.sessions.bulkAdd(data.sessions)
     await db.settings.put(data.settings)
+    await db.weighins.bulkPut(data.weighins)
+    await db.splits.bulkPut(data.splits)
+    await db.phases.bulkPut(data.phases)
   })
   return data
+}
+
+// ---------- Weigh-ins & weight goal ----------
+
+/** One weigh-in per day; saving again replaces it. */
+export async function saveWeighin(date: string, weight: number) {
+  await db.weighins.put({ date, weight })
+}
+
+export async function deleteWeighin(date: string) {
+  await db.weighins.delete(date)
+}
+
+/** Sets the weight goal from `today`. Changing it again on the same day replaces that day's entry. */
+export async function setGoal(phase: Phase, rate: number, today: string) {
+  // One transaction so quick taps (phase, then preset) can't both add an entry for today.
+  await db.transaction('rw', db.phases, async () => {
+    const all = await db.phases.orderBy('startDate').toArray()
+    const latest = all[all.length - 1]
+    if (latest && latest.startDate >= today) await db.phases.update(latest.id, { phase, rate, startDate: latest.startDate })
+    else await db.phases.add({ id: newId(), phase, rate, startDate: today })
+  })
 }
 
 /** Saves a file: iPhone share sheet (→ Save to Files / iCloud Drive) when available, else a download. */

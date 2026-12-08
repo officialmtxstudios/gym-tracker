@@ -1,4 +1,4 @@
-import type { Exercise, Template, TemplateSlot } from './types'
+import type { Exercise, Split, Template, TemplateSlot } from './types'
 
 const ex = (
   id: string,
@@ -100,3 +100,12 @@ export const SEED_TEMPLATES: Template[] = [
     ],
   },
 ]
+
+export const UPPER_LOWER_SPLIT_ID = 'upper_lower'
+
+export const SEED_SPLIT: Split = {
+  id: UPPER_LOWER_SPLIT_ID,
+  name: 'Upper/Lower',
+  weeklyTarget: 4,
+  templateIds: SEED_TEMPLATES.map((t) => t.id),
+}

@@ -8,6 +8,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:5173',
     ...devices['iPhone 15'],
+    colorScheme: 'dark', // the owner uses dark mode; one test switches to light
   },
   projects: [{ name: 'iphone-webkit', use: { browserName: 'webkit' } }],
   webServer: {

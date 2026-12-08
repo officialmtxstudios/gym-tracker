@@ -1,18 +1,31 @@
 :root {
-  --bg: #0f1115;
-  --card: #191c22;
-  --card-2: #22262e;
-  --line: #2c313a;
+  /* "Bold blocks" palette (design/mockups/home-options.html, option B). Dark is the default. */
+  --bg: #0d0e12;
+  --card: #17191f;
+  --card-2: #22252d;
+  --line: #2a2d36;
   --text: #eef0f3;
-  --muted: #8b93a1;
-  --accent: #ff7a1a;
-  --accent-text: #1a0d00;
-  --good: #3ecf8e;
-  --warn: #f5b942;
-  --bad: #ff5d5d;
-  --upper: #4c9aff;
-  --lower: #ff7a1a;
-  --radius: 14px;
+  --muted: #9aa0ab;
+  --accent: #ff6a2e; /* orange: the main action colour */
+  --accent-text: #ffffff;
+  --good: #34d399; /* progressing / on track */
+  --warn: #f5b942; /* slowing / too slow */
+  --bad: #fb7185; /* stalled / too fast */
+  --upper: #3b82f6;
+  --lower: #8b5cf6;
+  --teal: #14b8a6; /* bodyweight */
+  --gold: #f59e0b; /* PRs */
+  --gold-text: #fbbf24;
+  --on-color: #ffffff; /* text on gradient blocks */
+  --grad-hero: linear-gradient(135deg, #ff8a2b 0%, #ff5f3a 55%, #e8436b 100%);
+  --grad-teal: linear-gradient(135deg, #0ea5a0, #0f766e 60%, #155e75);
+  --grad-gold: linear-gradient(135deg, #f59e0b, #d97706);
+  --grad-upper: linear-gradient(135deg, #3b82f6, #2563eb);
+  --grad-lower: linear-gradient(135deg, #8b5cf6, #6d28d9);
+  --grad-accent: linear-gradient(135deg, #ff8a2b, #ff5f3a);
+  --phase-cut: rgb(56 189 248 / 0.13);
+  --phase-bulk: rgb(251 113 133 / 0.13);
+  --radius: 18px;
   --tap: 44px;
   color-scheme: dark;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
@@ -28,8 +41,17 @@
     --line: #dfe2e7;
     --text: #15181d;
     --muted: #677080;
-    --accent: #e8650a;
-    --accent-text: #ffffff;
+    --accent: #e8560f;
+    --good: #059669;
+    --warn: #b7791f;
+    --bad: #e11d48;
+    --upper: #2563eb;
+    --lower: #7c3aed;
+    --teal: #0d9488;
+    --gold: #d97706;
+    --gold-text: #b45309;
+    --phase-cut: rgb(14 165 233 / 0.12);
+    --phase-bulk: rgb(244 63 94 / 0.1);
     color-scheme: light;
   }
 }
@@ -125,7 +147,9 @@ button {
   gap: 8px;
 }
 .hero h2 {
-  font-size: 26px;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
   margin: 2px 0 4px;
 }
 .label {
@@ -188,8 +212,17 @@ p {
   font-weight: 600;
 }
 .btn.primary {
-  background: var(--accent);
+  background: var(--grad-accent);
   color: var(--accent-text);
+  font-weight: 700;
+}
+.btn.white {
+  background: #fff;
+  color: #e2531f;
+  font-weight: 700;
+}
+.btn.white:disabled {
+  opacity: 0.55;
 }
 .btn.ghost {
   background: transparent;
@@ -410,6 +443,18 @@ ul.plain {
   background: var(--accent);
   border-color: var(--accent);
 }
+.week-dots span.on.upper {
+  background: var(--upper);
+  border-color: var(--upper);
+}
+.week-dots span.on.lower {
+  background: var(--lower);
+  border-color: var(--lower);
+}
+.week-dots span.on.other {
+  background: var(--muted);
+  border-color: var(--muted);
+}
 .week-dots strong {
   margin-left: 6px;
 }
@@ -614,6 +659,14 @@ textarea {
   background: var(--good);
   color: #062a19;
   font-size: 20px;
+}
+.set-grid.pr .tick.on {
+  border-color: var(--gold);
+  background: var(--grad-gold);
+  color: #fff;
+}
+.set-grid.done.pr .num {
+  background: color-mix(in srgb, var(--gold) 20%, var(--card-2));
 }
 .sled .text {
   margin: 4px 0;
@@ -849,4 +902,727 @@ body:has(.workout) .restbar {
 .restbar.done {
   background: var(--good);
   color: #062a19;
+}
+
+/* =====================================================================
+   v2 "Bold blocks": gradient hero cards, coloured tiles, weigh-ins, PRs
+   ===================================================================== */
+
+/* Big left-aligned title on tab pages */
+.header.big {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-top: calc(env(safe-area-inset-top) + 14px);
+  padding-bottom: 10px;
+}
+.header.big h1 {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  text-align: left;
+}
+.pad-x {
+  padding: 0 4px;
+}
+.tappable {
+  cursor: pointer;
+}
+
+/* "Next up" – orange→pink gradient with a glowing edge */
+.card.hero {
+  background: var(--grad-hero);
+  color: var(--on-color);
+  padding: 16px;
+  box-shadow:
+    0 0 0 1px rgb(255 138 43 / 0.35),
+    0 10px 32px rgb(255 95 58 / 0.32);
+}
+.hero .label {
+  color: rgb(255 255 255 / 0.8);
+  font-weight: 700;
+}
+.hero-sub {
+  margin: 4px 0 12px;
+  font-size: 14px;
+  color: rgb(255 255 255 / 0.88);
+}
+.hero .link {
+  color: #fff;
+  opacity: 0.92;
+}
+
+/* Bodyweight – teal gradient card */
+.card.weight {
+  background: var(--grad-teal);
+  color: var(--on-color);
+  padding: 14px 16px;
+}
+.card.weight .label {
+  margin-top: 0;
+  color: rgb(255 255 255 / 0.8);
+  font-weight: 700;
+}
+.wt-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 10px;
+}
+.wt-big {
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.wt-big small {
+  font-size: 16px;
+  font-weight: 600;
+  margin-left: 3px;
+}
+.wt-sub {
+  margin-top: 5px;
+  font-size: 13px;
+  color: rgb(255 255 255 / 0.88);
+}
+.wt-foot {
+  margin-top: 10px;
+}
+.wt-badge {
+  display: inline-block;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 99px;
+  background: rgb(255 255 255 / 0.2);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.wt-badge.tone-warn {
+  background: rgb(245 185 66 / 0.9);
+  color: #2a1a00;
+}
+.wt-badge.tone-bad {
+  background: rgb(251 113 133 / 0.92);
+  color: #2b0710;
+}
+.wt-link {
+  border: 0;
+  background: none;
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  min-height: 32px;
+}
+.wt-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 4px;
+}
+.wt-entry input {
+  flex: 1;
+  min-width: 0;
+  height: 56px;
+  padding: 0 12px;
+  border: 2px solid rgb(255 255 255 / 0.35);
+  border-radius: 14px;
+  background: rgb(0 0 0 / 0.18);
+  color: #fff;
+  font-size: 30px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.wt-entry input::placeholder {
+  color: rgb(255 255 255 / 0.45);
+}
+.wt-entry input:focus {
+  outline: none;
+  border-color: #fff;
+}
+.wt-unit {
+  font-weight: 700;
+  opacity: 0.85;
+}
+.wt-entry .btn {
+  min-height: 56px;
+  min-width: 84px;
+  font-size: 18px;
+}
+.mini-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  height: 46px;
+  flex: none;
+}
+.mini-bars i {
+  display: block;
+  width: 12px;
+  border-radius: 4px 4px 2px 2px;
+  background: rgb(255 255 255 / 0.9);
+}
+.mini-bars i.part {
+  opacity: 0.4;
+}
+.mini-bars i.gap {
+  opacity: 0.18;
+}
+
+/* Coloured stat tiles (gold / blue / purple) */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.tile {
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: var(--card-2);
+  color: var(--on-color);
+}
+.tile small {
+  display: block;
+  font-size: 11px;
+  color: rgb(255 255 255 / 0.82);
+}
+.tile strong {
+  font-size: 18px;
+  font-weight: 800;
+}
+.tile.pr {
+  background: var(--grad-gold);
+}
+.tile.up {
+  background: var(--grad-upper);
+}
+.tile.lo {
+  background: var(--grad-lower);
+}
+.tile.sessions {
+  background: var(--grad-accent);
+}
+.tile.plain {
+  color: var(--text);
+}
+.tile.plain small {
+  color: var(--muted);
+}
+
+/* Value pill on lift rows */
+.pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--card-2);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.row-btn.lift .val.pill {
+  justify-self: end;
+}
+
+/* Tinted headers and kind colours */
+.tint-teal {
+  color: var(--teal);
+}
+.label.gold,
+.gold {
+  color: var(--gold-text);
+}
+.kind-row {
+  position: relative;
+  padding-left: 14px !important;
+}
+.kind-row::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 12px;
+  bottom: 12px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--muted);
+}
+.kind-row.upper::before {
+  background: var(--upper);
+}
+.kind-row.lower::before {
+  background: var(--lower);
+}
+.kind-btn.upper {
+  box-shadow: inset 4px 0 0 var(--upper);
+}
+.kind-btn.lower {
+  box-shadow: inset 4px 0 0 var(--lower);
+}
+.workout.kind-upper .card.entry {
+  box-shadow: inset 0 3px 0 var(--upper);
+}
+.workout.kind-lower .card.entry {
+  box-shadow: inset 0 3px 0 var(--lower);
+}
+.tag.lower {
+  background: var(--lower);
+}
+.bw-line {
+  margin: 6px 0 2px;
+}
+.bw-line strong {
+  color: var(--teal);
+}
+
+/* Gold PR badge */
+.pr-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--grad-gold);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
+}
+.pr-list {
+  list-style: none;
+  margin: 4px 0 12px;
+  padding: 0;
+  font-weight: 600;
+}
+.pr-list li {
+  padding: 3px 0;
+}
+.best-line {
+  margin-top: 8px;
+}
+
+/* Recent PRs strip */
+.pr-strip-wrap {
+  margin: 4px 0 10px;
+}
+.pr-strip-wrap .label {
+  margin: 4px 4px 6px;
+}
+.pr-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+.pr-chip {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 128px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--grad-gold);
+  color: #fff;
+  text-align: left;
+}
+.pr-chip-name {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.9;
+}
+.pr-chip strong {
+  font-size: 17px;
+  font-weight: 800;
+}
+.pr-chip small {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+/* Progress: bodyweight card, filters, lift cards */
+.bw-card .card-title h2 {
+  margin-bottom: 0;
+}
+.bw-head {
+  margin: 2px 0 0;
+}
+.bw-head strong {
+  font-size: 22px;
+  font-weight: 800;
+}
+.bw-foot .wt-badge {
+  background: color-mix(in srgb, var(--teal) 22%, var(--card));
+  color: var(--text);
+}
+.bw-foot .wt-badge.tone-good {
+  background: color-mix(in srgb, var(--good) 24%, var(--card));
+}
+.bw-foot .wt-badge.tone-warn {
+  background: color-mix(in srgb, var(--warn) 28%, var(--card));
+  color: var(--text);
+}
+.bw-foot .wt-badge.tone-bad {
+  background: color-mix(in srgb, var(--bad) 28%, var(--card));
+  color: var(--text);
+}
+.bw-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 6px 0 4px;
+}
+.bw-chart .grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.bw-chart .axis {
+  fill: var(--muted);
+  font-size: 9.5px;
+}
+.bw-chart .bar {
+  fill: var(--teal);
+}
+.bw-chart .bar.tone-good {
+  fill: var(--good);
+}
+.bw-chart .bar.tone-warn {
+  fill: var(--warn);
+}
+.bw-chart .bar.tone-bad {
+  fill: var(--bad);
+}
+.bw-chart .bar.part {
+  opacity: 0.38;
+}
+.bw-chart .day-dot {
+  fill: var(--text);
+  opacity: 0.4;
+}
+.bw-chart .phase-cut,
+.legend .key.phase-cut {
+  fill: var(--phase-cut);
+  background: var(--phase-cut);
+}
+.bw-chart .phase-bulk,
+.legend .key.phase-bulk {
+  fill: var(--phase-bulk);
+  background: var(--phase-bulk);
+}
+.legend .key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin: 0 3px 0 6px;
+  border-radius: 3px;
+  vertical-align: -1px;
+}
+.legend .key:first-child {
+  margin-left: 0;
+}
+.key.tone-good {
+  background: var(--good);
+}
+.key.tone-warn {
+  background: var(--warn);
+}
+.key.tone-bad {
+  background: var(--bad);
+}
+.key.tone-teal {
+  background: var(--teal);
+}
+.legend .key.phase-cut,
+.legend .key.phase-bulk {
+  outline: 1px solid var(--line);
+}
+.chips.filters {
+  margin: 0 0 10px;
+}
+.chip.on {
+  background: var(--accent);
+  color: #fff;
+}
+input.search[type='search'] {
+  -webkit-appearance: none;
+  appearance: none;
+}
+.lift-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.lift-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  min-width: 0;
+  padding: 11px 12px 10px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card);
+  text-align: left;
+  box-shadow: inset 0 3px 0 var(--line);
+  --tone: var(--muted);
+}
+.lift-card.st-progressing {
+  --tone: var(--good);
+}
+.lift-card.st-watch {
+  --tone: var(--warn);
+}
+.lift-card.st-stalled {
+  --tone: var(--bad);
+}
+.lift-card.st-sled {
+  --tone: var(--accent);
+}
+.lift-card.st-progressing,
+.lift-card.st-watch,
+.lift-card.st-stalled {
+  box-shadow: inset 0 3px 0 var(--tone);
+}
+.lc-name {
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lc-status {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tone);
+}
+.lc-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.lc-foot .delta {
+  font-weight: 700;
+}
+.spark {
+  display: block;
+  width: 100%;
+  height: 34px;
+  margin: 2px 0 4px;
+  overflow: visible;
+}
+.spark-line {
+  fill: none;
+  stroke: var(--tone, var(--accent));
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.spark-fill {
+  fill: var(--tone, var(--accent));
+  opacity: 0.12;
+  stroke: none;
+}
+.spark-dot {
+  fill: var(--tone, var(--accent));
+}
+
+/* Bodyweight detail */
+.week-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 2px;
+}
+.week-row small {
+  display: block;
+  color: var(--muted);
+}
+.week-row.part {
+  opacity: 0.6;
+}
+.week-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.status-pill {
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.status-pill.tone-good {
+  background: color-mix(in srgb, var(--good) 22%, var(--card));
+  color: var(--good);
+}
+.status-pill.tone-warn {
+  background: color-mix(in srgb, var(--warn) 22%, var(--card));
+  color: var(--warn);
+}
+.status-pill.tone-bad {
+  background: color-mix(in srgb, var(--bad) 22%, var(--card));
+  color: var(--bad);
+}
+.day-row {
+  display: flex !important;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 500 !important;
+}
+.day-row strong {
+  font-variant-numeric: tabular-nums;
+}
+.day-edit {
+  padding: 8px 0;
+}
+.day-edit-name {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.day-edit form,
+.add-weighin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.day-edit input,
+.add-weighin input {
+  flex: 1;
+  min-width: 90px;
+  min-height: var(--tap);
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-2);
+  font-size: 17px;
+  font-weight: 600;
+}
+.add-weighin {
+  margin: 4px 0 8px;
+}
+.goal-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.chips.presets {
+  margin: 4px 0;
+}
+
+/* Plan & splits */
+.active-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--accent) 22%, var(--card));
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+.split-card .card-title h2 {
+  font-size: 22px;
+  font-weight: 800;
+}
+.active-note {
+  color: var(--accent);
+  font-weight: 600;
+}
+.reorder .row-btn {
+  flex: 1;
+}
+
+/* ---------- The big moment: full-screen gold PR flash ---------- */
+.pr-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 42%, #fde68a 0%, #f59e0b 38%, #b45309 78%, #78350f 100%);
+  color: #fff;
+  text-align: center;
+  animation: pr-in 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.pr-flash-burst {
+  position: absolute;
+  inset: -50%;
+  background: repeating-conic-gradient(from 0deg, rgb(255 255 255 / 0.16) 0deg 10deg, transparent 10deg 24deg);
+  animation: pr-spin 6s linear infinite;
+}
+.pr-flash-body {
+  position: relative;
+  padding: 24px;
+  text-shadow: 0 2px 12px rgb(120 53 15 / 0.45);
+}
+.pr-flash-kicker {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+}
+.pr-flash-name {
+  margin: 6px 0 0;
+  font-size: 26px;
+  font-weight: 800;
+}
+.pr-flash-set {
+  margin: 4px 0;
+  font-size: 64px;
+  font-weight: 900;
+  letter-spacing: -2px;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  animation: pr-pop 0.5s 0.1s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.pr-flash-sub {
+  margin: 2px 0;
+  font-size: 16px;
+  font-weight: 600;
+  opacity: 0.95;
+}
+.pr-flash-tap {
+  margin-top: 22px;
+  font-size: 13px;
+  opacity: 0.8;
+}
+@keyframes pr-in {
+  from {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}
+@keyframes pr-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+@keyframes pr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pr-flash,
+  .pr-flash-set {
+    animation: none;
+  }
+  .pr-flash-burst {
+    animation: none;
+  }
 }

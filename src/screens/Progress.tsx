@@ -4,11 +4,19 @@ import { CategoryScale, Chart, Filler, LinearScale, LineElement, PointElement, T
 import { Line } from 'react-chartjs-2'
 import { db, getSettings } from '../db'
 import { go } from '../router'
-import type { Exercise } from '../types'
+import type { Exercise, TemplateKind } from '../types'
 import {
-  finished, fmtNum, fmtTime, headline, liftHistory, liftStatus, weeklySeries, weekStart, type Metric,
+  change4w, fmtNum, fmtTime, headline, liftHistory, liftStatus, recentPRs, sessionPRs, weeklySeries, weekStart,
+  type Metric,
 } from '../logic/calc'
-import { BackButton, Header, STATUS_LABEL, StatusDot, fmtDate } from '../ui'
+import { activeSplit, splitTemplates } from '../logic/splits'
+import { chartWeeks, weightSummary } from '../logic/weight'
+import { STATUS_LABEL, STATUS_SHORT, fmtDate } from '../format'
+import { useNow } from '../hooks'
+import { BodyweightChart, Sparkline } from '../charts'
+import { BackButton, Header, PRBadge, StatusDot } from '../ui'
+import { StatusBadge } from '../weight-ui'
+import Bodyweight from './Bodyweight'
 
 Chart.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Filler)
 
@@ -18,53 +26,156 @@ export default function Progress({ id }: { id?: string }) {
   return <LiftList />
 }
 
+type Filter = 'all' | 'upper' | 'lower' | 'split'
+
 function LiftList() {
   const sessions = useLiveQuery(() => db.sessions.toArray(), [])
   const exercises = useLiveQuery(() => db.exercises.toArray(), [])
+  const templates = useLiveQuery(() => db.templates.toArray(), [])
+  const splits = useLiveQuery(() => db.splits.toArray(), [])
   const settings = useLiveQuery(getSettings, [])
-  if (!sessions || !exercises || !settings) return <div className="page" />
-  const now = new Date()
+  const weighins = useLiveQuery(() => db.weighins.toArray(), [])
+  const phases = useLiveQuery(() => db.phases.toArray(), [])
+  const nowMs = useNow(60000)
+  const [q, setQ] = useState('')
+  const [filter, setFilter] = useState<Filter>('all')
+  if (!sessions || !exercises || !templates || !splits || !settings || !weighins || !phases) return <div className="page" />
+  const now = new Date(nowMs)
+
+  // Which kinds of session (upper/lower) each lift shows up in – plan and history.
+  const kinds = new Map<string, Set<TemplateKind>>()
+  const mark = (id: string, k: TemplateKind) => kinds.set(id, (kinds.get(id) ?? new Set()).add(k))
+  for (const t of templates) for (const sl of t.slots) sl.exerciseIds.forEach((id) => mark(id, t.kind))
+  for (const s of sessions) for (const e of s.entries) mark(e.exerciseId, s.templateKind)
+  const split = activeSplit(splits, settings)
+  const inSplit = new Set(splitTemplates(split, templates).flatMap((t) => t.slots.flatMap((sl) => sl.exerciseIds)))
+
+  const query = q.trim().toLowerCase()
   const rows = exercises
     .filter((e) => !e.hidden)
-    .map((ex) => ({ ex, pts: liftHistory(sessions, ex) }))
-    .sort((a, b) => Number(b.ex.isMain) - Number(a.ex.isMain) || a.ex.name.localeCompare(b.ex.name))
+    .filter((e) => !query || e.name.toLowerCase().includes(query))
+    .filter((e) =>
+      filter === 'all' ? true : filter === 'split' ? inSplit.has(e.id) : (kinds.get(e.id)?.has(filter) ?? false),
+    )
+    .map((ex) => ({ ex, pts: liftHistory(sessions, ex, weighins) }))
+    .sort(
+      (a, b) =>
+        Number(inSplit.has(b.ex.id)) - Number(inSplit.has(a.ex.id)) ||
+        Number(b.ex.isMain) - Number(a.ex.isMain) ||
+        a.ex.name.localeCompare(b.ex.name),
+    )
   const withData = rows.filter((r) => r.pts.length > 0)
   const without = rows.filter((r) => r.pts.length === 0)
+  const prs = recentPRs(sessions, exercises, now, weighins, 14)
+  const sum = weightSummary(weighins, phases, now)
+  const bwWeeks = chartWeeks(sum.weeks, phases, now, 12)
+  const filters: { key: Filter; label: string }[] = [
+    { key: 'all', label: 'All' },
+    { key: 'upper', label: 'Upper' },
+    { key: 'lower', label: 'Lower' },
+    ...(split ? [{ key: 'split' as const, label: split.name }] : []),
+  ]
+
   return (
     <div className="page">
-      <Header title="Progress" />
-      <section className="card">
-        <ul className="list">
-          <li>
-            <button className="row-btn lift" onClick={() => go('/progress/bodyweight')}>
-              <span className="dot" />
-              <span className="name">Bodyweight</span>
-              <span className="val" />
-            </button>
-          </li>
-          {withData.map(({ ex, pts }) => {
-            const st = liftStatus(pts, now, settings.stallWeeks)
-            const last = pts[pts.length - 1]
-            const h = ex.kind === 'sled' ? last.top?.weight : headline(last)
-            return (
-              <li key={ex.id}>
-                <button className="row-btn lift" onClick={() => go(`/progress/${ex.id}`)}>
-                  <StatusDot status={st.status} />
-                  <span className="name">{ex.name}</span>
-                  <span className="val">{h ? `${fmtNum(Math.round(h))} lb` : '—'}</span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-        {withData.length === 0 && <p className="muted">Charts appear once you’ve logged a workout.</p>}
+      <Header title="Progress" big />
+
+      <section
+        className="card bw-card tappable"
+        role="button"
+        tabIndex={0}
+        aria-label="Bodyweight chart"
+        onClick={() => go('/progress/bodyweight')}
+      >
+        <div className="card-title">
+          <h2 className="tint-teal">Bodyweight</h2>
+          <span className="link">Details ›</span>
+        </div>
+        {sum.latest ? (
+          <>
+            <p className="bw-head">
+              <strong>{fmtNum(sum.latest.weight)} lb</strong>
+              {sum.thisWeek && <span className="muted"> · week avg {fmtNum(sum.thisWeek.avg)}</span>}
+            </p>
+            <BodyweightChart weeks={bwWeeks} />
+            <div className="bw-foot">
+              <StatusBadge sum={sum} onGoal={() => go('/progress/bodyweight')} />
+            </div>
+          </>
+        ) : (
+          <p className="muted">Log a morning weigh-in on Home to start your chart.</p>
+        )}
       </section>
+
+      {prs.length > 0 && (
+        <section className="pr-strip-wrap" aria-label="Recent PRs">
+          <p className="label gold">Recent PRs · last 14 days</p>
+          <div className="pr-strip">
+            {prs.map((p) => {
+              const ex = exercises.find((e) => e.id === p.exerciseId)
+              return (
+                <button key={`${p.exerciseId}-${p.sessionId}`} className="pr-chip" onClick={() => go(`/progress/${p.exerciseId}`)}>
+                  <span className="pr-chip-name">{ex?.name}</span>
+                  <strong>
+                    {p.set ? `${ex?.kind === 'weighted_bw' ? '+' : ''}${fmtNum(p.set.weight)} × ${p.set.reps}` : ''}
+                  </strong>
+                  <small>{fmtDate(p.date, { month: 'short', day: 'numeric' })}</small>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
+      <input className="search" type="search" aria-label="Search lifts" placeholder="Search lifts" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="chips filters" role="group" aria-label="Filter lifts">
+        {filters.map((f) => (
+          <button key={f.key} className={`chip ${filter === f.key ? 'on' : ''}`} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="lift-grid">
+        {withData.map(({ ex, pts }) => {
+          const st = liftStatus(pts, now, settings.stallWeeks)
+          const last = pts[pts.length - 1]
+          const isSled = ex.kind === 'sled'
+          const h = isSled ? last.top?.weight : headline(last)
+          const delta = isSled ? null : change4w(pts, now)
+          const cutoff = weekStart(new Date(nowMs - 11 * 7 * 86400000)).getTime()
+          const series = weeklySeries(pts, isSled ? 'top' : pts.some((p) => p.e1rm !== null) ? 'e1rm' : 'top').filter(
+            (w) => w.week.getTime() >= cutoff,
+          )
+          const status = isSled ? 'sled' : st.status
+          return (
+            <button key={ex.id} className={`lift-card st-${status}`} onClick={() => go(`/progress/${ex.id}`)}>
+              <span className="lc-name">{ex.name}</span>
+              <span className="lc-status">{isSled ? 'Sled' : STATUS_SHORT[st.status]}</span>
+              <Sparkline values={series.map((w) => w.value)} tone={status} label={`${ex.name} trend`} />
+              <span className="lc-foot">
+                <span className="pill">{h ? `${fmtNum(Math.round(h))} lb` : '—'}</span>
+                {delta !== null && (
+                  <span className={`delta ${delta > 0 ? 'pos' : delta < 0 ? 'neg' : ''}`}>
+                    {delta > 0 ? '+' : ''}
+                    {fmtNum(Math.round(delta))}
+                  </span>
+                )}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      {withData.length === 0 && (
+        <p className="muted pad">{query || filter !== 'all' ? 'No lifts match.' : 'Charts appear once you’ve logged a workout.'}</p>
+      )}
       {without.length > 0 && (
         <section className="card">
           <p className="label">No data yet</p>
           <p className="muted small">{without.map((r) => r.ex.name).join(' · ')}</p>
         </section>
       )}
+      <p className="muted small pad">Est. 1RM · change over 4 weeks · sparkline = last 12 weeks.</p>
     </div>
   )
 }
@@ -135,9 +246,12 @@ function LiftDetail({ id }: { id: string }) {
   const ex = useLiveQuery(() => db.exercises.get(id), [id])
   const sessions = useLiveQuery(() => db.sessions.toArray(), [])
   const settings = useLiveQuery(getSettings, [])
+  const exercises = useLiveQuery(() => db.exercises.toArray(), [])
+  const weighins = useLiveQuery(() => db.weighins.toArray(), [])
+  const nowMs = useNow(60000)
   const [metric, setMetric] = useState<Metric | null>(null)
   const [all, setAll] = useState(false)
-  if (!sessions || !settings) return <div className="page" />
+  if (!sessions || !settings || !exercises || !weighins) return <div className="page" />
   if (!ex)
     return (
       <div className="page">
@@ -145,14 +259,18 @@ function LiftDetail({ id }: { id: string }) {
       </div>
     )
 
-  const pts = liftHistory(sessions, ex)
+  const pts = liftHistory(sessions, ex, weighins)
   const isSled = ex.kind === 'sled'
   const metrics = METRICS[isSled ? 'sled' : 'lift']
   const hasE1rm = pts.some((p) => p.e1rm !== null)
   const m = metric ?? (isSled ? 'top' : hasE1rm ? 'e1rm' : 'top')
-  const cutoff = weekStart(new Date(Date.now() - 11 * 7 * 86400000)).getTime()
+  const cutoff = weekStart(new Date(nowMs - 11 * 7 * 86400000)).getTime()
   const series = weeklySeries(pts, m).filter((w) => all || w.week.getTime() >= cutoff)
-  const st = liftStatus(pts, new Date(), settings.stallWeeks)
+  const st = liftStatus(pts, new Date(nowMs), settings.stallWeeks)
+  // Sessions where this lift set a new best (gold badge in the list).
+  const prSessions = new Set(
+    isSled ? [] : sessions.filter((s) => sessionPRs(s, sessions, exercises, weighins).includes(ex.id)).map((s) => s.id),
+  )
   const best = pts.reduce<{ v: number; date: Date } | null>((b, p) => {
     const v = headline(p)
     return v !== null && (!b || v > b.v) ? { v, date: p.date } : b
@@ -201,8 +319,8 @@ function LiftDetail({ id }: { id: string }) {
           {ex.kind === 'dumbbell' && ' Per-hand weight.'}
         </p>
         {best && !isSled && (
-          <p>
-            Best: <strong>{fmtNum(Math.round(best.v))} lb</strong> on {fmtDate(best.date)}
+          <p className="best-line">
+            <PRBadge label="Best" /> <strong>{fmtNum(Math.round(best.v))} lb</strong> on {fmtDate(best.date)}
           </p>
         )}
       </section>
@@ -215,6 +333,7 @@ function LiftDetail({ id }: { id: string }) {
               <button className="row-btn" onClick={() => go(`/workout/${p.sessionId}`)}>
                 {fmtDate(p.date)}
                 {p.deload ? ' · deload' : ''}
+                {prSessions.has(p.sessionId) && <PRBadge />}
                 <small>
                   {p.sled
                     ? `${p.sled.weight} lb · ${p.sled.format}${p.sled.timeSec ? ` · ${fmtTime(p.sled.timeSec)}` : ''}`
@@ -234,37 +353,4 @@ function setsText(sets: { weight: number; reps: number }[], ex: Exercise) {
   const prefix = ex.kind === 'weighted_bw' ? '+' : ''
   if (weights.length === 1) return `${prefix}${fmtNum(weights[0])} × ${sets.map((s) => s.reps).join(', ')}`
   return sets.map((s) => `${prefix}${fmtNum(s.weight)}×${s.reps}`).join(', ')
-}
-
-function Bodyweight() {
-  const sessions = useLiveQuery(() => db.sessions.toArray(), [])
-  if (!sessions) return <div className="page" />
-  const pts = finished(sessions).filter((s) => s.bodyweight)
-  return (
-    <div className="page">
-      <Header title="Bodyweight" left={<BackButton onClick={() => go('/progress')} label="Progress" />} />
-      <section className="card">
-        {pts.length === 0 ? (
-          <p className="muted">Enter your bodyweight at the top of a workout and it will show up here.</p>
-        ) : (
-          <LineChart
-            labels={pts.map((s) => fmtDate(s.date, { month: 'short', day: 'numeric' }))}
-            values={pts.map((s) => s.bodyweight!)}
-            dim={pts.map(() => false)}
-            unit="lb"
-          />
-        )}
-      </section>
-      <section className="card">
-        <ul className="list">
-          {[...pts].reverse().map((s) => (
-            <li key={s.id} className="row-static">
-              <span>{fmtDate(s.date)}</span>
-              <strong>{fmtNum(s.bodyweight!)} lb</strong>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
-  )
 }

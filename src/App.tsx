@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { go, useRoute } from './router'
 import { addRest, stopRest, useRest } from './rest'
 import { fmtTime } from './logic/calc'
-import { useNow } from './ui'
+import { useNow } from './hooks'
 import Home from './screens/Home'
 import Workout from './screens/Workout'
 import Calendar from './screens/Calendar'
@@ -10,6 +10,7 @@ import Progress from './screens/Progress'
 import Plan from './screens/Plan'
 import Exercises from './screens/Exercises'
 import SettingsScreen from './screens/Settings'
+import Splits from './screens/Splits'
 
 const TABS = [
   { path: '', label: 'Home', icon: '⌂' },
@@ -38,13 +39,16 @@ export default function App() {
     case 'exercises':
       screen = <Exercises key={param} id={param} />
       break
+    case 'splits':
+      screen = <Splits key={param} id={param} />
+      break
     case 'settings':
       screen = <SettingsScreen />
       break
     default:
       screen = <Home />
   }
-  const activeTab = section === 'exercises' ? 'plan' : section
+  const activeTab = section === 'exercises' || section === 'splits' ? 'plan' : section
   return (
     <>
       <main>{screen}</main>
@@ -65,8 +69,8 @@ export default function App() {
 
 function RestBar() {
   const { endsAt, total } = useRest()
-  useNow(250)
-  const left = endsAt ? Math.min(total || Infinity, Math.ceil((endsAt - Date.now()) / 1000)) : 0
+  const now = useNow(250)
+  const left = endsAt ? Math.min(total || Infinity, Math.ceil((endsAt - now) / 1000)) : 0
   // Hide the "rest over" bar automatically after 10 seconds.
   useEffect(() => {
     if (endsAt && left <= -10) stopRest()

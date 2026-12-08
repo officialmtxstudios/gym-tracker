@@ -1,4 +1,4 @@
-import type { Entry, Exercise, ExerciseKind, Session, SetLog, SledLog, TemplateKind } from '../types'
+import type { Entry, Exercise, ExerciseKind, Session, SetLog, SledLog, TemplateKind, WeighIn } from '../types'
 
 const DAY = 24 * 60 * 60 * 1000
 const WEEK = 7 * DAY
@@ -61,6 +61,7 @@ export interface LiftPoint {
   top: { weight: number; reps: number } | null
   volume: number
   sets: SetLog[] // done sets only
+  bestSet: { weight: number; reps: number } | null // the set with the highest progress score
   plannedSets: number
   repMax: number
   sled?: SledLog
@@ -69,11 +70,36 @@ export interface LiftPoint {
 export const finished = (sessions: Session[]) =>
   sessions.filter((s) => s.finishedAt).sort((a, b) => a.date.localeCompare(b.date))
 
-/** Bodyweight for each session: its own entry, else the most recent earlier one, else the first known. */
-export function bodyweights(sessions: Session[]): Map<string, number | null> {
+/**
+ * Bodyweight on a day ('YYYY-MM-DD') from the weigh-ins: that day's, else the most recent
+ * earlier one, else the earliest known. `sorted` must be oldest first.
+ */
+export function bodyweightOn(day: string, sorted: WeighIn[]): WeighIn | null {
+  if (sorted.length === 0) return null
+  let found: WeighIn | null = null
+  for (const w of sorted) {
+    if (w.date > day) break
+    found = w
+  }
+  return found ?? sorted[0]
+}
+
+export const sortWeighins = (w: WeighIn[]) => [...w].sort((a, b) => a.date.localeCompare(b.date))
+
+/**
+ * Bodyweight for each session. With weigh-ins: that day's weigh-in, else the most recent earlier
+ * one, else the earliest. Without any (old data): the session's own typed-in bodyweight, else the
+ * most recent earlier one, else the first known.
+ */
+export function bodyweights(sessions: Session[], weighins: WeighIn[] = []): Map<string, number | null> {
   const sorted = [...sessions].sort((a, b) => a.date.localeCompare(b.date))
-  const firstKnown = sorted.find((s) => s.bodyweight)?.bodyweight ?? null
   const out = new Map<string, number | null>()
+  if (weighins.length > 0) {
+    const ws = sortWeighins(weighins)
+    for (const s of sorted) out.set(s.id, bodyweightOn(dayKey(new Date(s.date)), ws)?.weight ?? null)
+    return out
+  }
+  const firstKnown = sorted.find((s) => s.bodyweight)?.bodyweight ?? null
   let last: number | null = null
   for (const s of sorted) {
     if (s.bodyweight) last = s.bodyweight
@@ -100,6 +126,7 @@ function pointFor(entry: Entry, kind: ExerciseKind, session: Session, bw: number
       top: { weight: entry.sled.weight, reps: 0 },
       volume: 0,
       sets: [],
+      bestSet: null,
       sled: entry.sled,
     }
   }
@@ -109,23 +136,28 @@ function pointFor(entry: Entry, kind: ExerciseKind, session: Session, bw: number
   let score = 0
   let volume = 0
   let top: LiftPoint['top'] = null
+  let bestSet: LiftPoint['bestSet'] = null
   for (const s of done) {
     const load = loadFor(kind, s.weight, bw)
     const e = epley(load, s.reps)
     if (e !== null && (e1rm === null || e > e1rm)) e1rm = e
-    score = Math.max(score, setScore(load, s.reps))
+    const sc = setScore(load, s.reps)
+    if (sc > score) {
+      score = sc
+      bestSet = { weight: s.weight, reps: s.reps }
+    }
     volume += load * s.reps
     if (!top || s.weight > top.weight || (s.weight === top.weight && s.reps > top.reps)) {
       top = { weight: s.weight, reps: s.reps }
     }
   }
-  return { ...base, e1rm: e1rm === null ? null : round1(e1rm), score, top, volume: Math.round(volume), sets: done }
+  return { ...base, e1rm: e1rm === null ? null : round1(e1rm), score, top, bestSet, volume: Math.round(volume), sets: done }
 }
 
 /** Every finished session's result for one exercise, oldest first. */
-export function liftHistory(sessions: Session[], exercise: Exercise): LiftPoint[] {
+export function liftHistory(sessions: Session[], exercise: Exercise, weighins: WeighIn[] = []): LiftPoint[] {
   const fin = finished(sessions)
-  const bws = bodyweights(fin)
+  const bws = bodyweights(fin, weighins)
   const points: LiftPoint[] = []
   for (const s of fin) {
     for (const e of s.entries) {
@@ -226,7 +258,7 @@ export function change4w(points: LiftPoint[], now: Date): number | null {
 }
 
 /** Exercises in this session that set a new all-time best (needs earlier history). */
-export function sessionPRs(session: Session, sessions: Session[], exercises: Exercise[]): string[] {
+export function sessionPRs(session: Session, sessions: Session[], exercises: Exercise[], weighins: WeighIn[] = []): string[] {
   const out: string[] = []
   // Treat this session as finished even if it's still in progress (used for the finish summary).
   const asFinished = [
@@ -236,13 +268,55 @@ export function sessionPRs(session: Session, sessions: Session[], exercises: Exe
   for (const id of new Set(session.entries.map((e) => e.exerciseId))) {
     const ex = exercises.find((e) => e.id === id)
     if (!ex || ex.kind === 'sled') continue
-    const pts = liftHistory(asFinished, ex)
+    const pts = liftHistory(asFinished, ex, weighins)
     const idx = pts.findIndex((p) => p.sessionId === session.id)
     if (idx <= 0) continue
     const prevBest = Math.max(...pts.slice(0, idx).map((p) => p.score))
     if (pts[idx].score > prevBest + EPS) out.push(id)
   }
   return out
+}
+
+/** Best progress score so far and the set that made it (null = no history yet, so no PR possible). */
+export function bestSoFar(points: LiftPoint[]): { score: number; set: { weight: number; reps: number } | null } | null {
+  let best: { score: number; set: { weight: number; reps: number } | null } | null = null
+  for (const p of points) if (!best || p.score > best.score) best = { score: p.score, set: p.bestSet }
+  return best
+}
+
+/** True if a set's score beats the best so far (with a small tolerance). */
+export const beats = (score: number, best: number) => score > best + EPS
+
+export interface RecentPR {
+  exerciseId: string
+  sessionId: string
+  date: Date
+  set: { weight: number; reps: number } | null
+  e1rm: number | null
+}
+
+/** New bests set in the last `days` days, newest first. */
+export function recentPRs(
+  sessions: Session[],
+  exercises: Exercise[],
+  now: Date,
+  weighins: WeighIn[] = [],
+  days = 14,
+): RecentPR[] {
+  const cutoff = startOfDay(now).getTime() - days * DAY
+  const out: RecentPR[] = []
+  for (const ex of exercises) {
+    if (ex.kind === 'sled') continue
+    const pts = liftHistory(sessions, ex, weighins)
+    let best = -Infinity
+    pts.forEach((p, i) => {
+      if (i > 0 && p.score > best + EPS && p.date.getTime() >= cutoff) {
+        out.push({ exerciseId: ex.id, sessionId: p.sessionId, date: p.date, set: p.bestSet, e1rm: p.e1rm })
+      }
+      best = Math.max(best, p.score)
+    })
+  }
+  return out.sort((a, b) => b.date.getTime() - a.date.getTime())
 }
 
 // ---------- Suggested weight (double progression) ----------
@@ -327,6 +401,7 @@ export function weekSummary(
   now: Date,
   weeklyTarget: number,
   weekOf: Date = now,
+  weighins: WeighIn[] = [],
 ): WeekSummary {
   const fin = finished(sessions)
   const ws = weekStart(weekOf).getTime()
@@ -334,7 +409,7 @@ export function weekSummary(
     const t = new Date(s.date).getTime()
     return t >= ws && t < ws + WEEK
   })
-  const prs = inWeek.reduce((n, s) => n + sessionPRs(s, fin, exercises).length, 0)
+  const prs = inWeek.reduce((n, s) => n + sessionPRs(s, fin, exercises, weighins).length, 0)
   const daysSince: WeekSummary['daysSince'] = { upper: null, lower: null, other: null }
   for (const kind of ['upper', 'lower', 'other'] as const) {
     const lastOfKind = [...fin].reverse().find((s) => s.templateKind === kind)
@@ -362,6 +437,7 @@ export function parseTime(text: string): number | null {
   return Number.isFinite(n) ? n : null
 }
 
+/** 205 → "205", 202.5 → "202.5", 0.25 → "0.25" (at most 2 decimals, no trailing zeros). */
 export function fmtNum(n: number): string {
-  return Number.isInteger(n) ? String(n) : n.toFixed(1)
+  return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2)))
 }

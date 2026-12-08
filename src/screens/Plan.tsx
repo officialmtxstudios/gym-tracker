@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, newId } from '../db'
+import { db, getSettings, newId } from '../db'
 import { go } from '../router'
 import type { Template, TemplateKind } from '../types'
+import { activeSplit, deleteTemplate, splitOf } from '../logic/splits'
 import { BackButton, ExercisePicker, Header, NumInput, Toggle } from '../ui'
+import { SplitEditor } from './Splits'
 
 const KINDS: { key: TemplateKind; label: string }[] = [
   { key: 'upper', label: 'Upper' },
@@ -12,77 +14,49 @@ const KINDS: { key: TemplateKind; label: string }[] = [
 ]
 
 export default function Plan({ id }: { id?: string }) {
-  return id ? <TemplateEdit id={id} /> : <TemplateList />
+  return id ? <TemplateEdit id={id} /> : <PlanHome />
 }
 
-function TemplateList() {
-  const templates = useLiveQuery(() => db.templates.orderBy('order').toArray(), [])
+function PlanHome() {
+  const templates = useLiveQuery(() => db.templates.toArray(), [])
   const exercises = useLiveQuery(() => db.exercises.toArray(), [])
-  if (!templates || !exercises) return <div className="page" />
-
-  const move = async (idx: number, dir: -1 | 1) => {
-    const list = [...templates]
-    const j = idx + dir
-    if (j < 0 || j >= list.length) return
-    ;[list[idx], list[j]] = [list[j], list[idx]]
-    await db.transaction('rw', db.templates, () =>
-      Promise.all(list.map((t, i) => db.templates.update(t.id, { order: i }))),
-    )
-  }
-
-  const add = async () => {
-    const t: Template = {
-      id: newId(),
-      name: 'New session',
-      kind: 'other',
-      order: templates.length,
-      inRotation: false,
-      slots: [],
-    }
-    await db.templates.add(t)
-    go(`/plan/${t.id}`)
-  }
+  const splits = useLiveQuery(() => db.splits.toArray(), [])
+  const settings = useLiveQuery(getSettings, [])
+  if (!templates || !exercises || !splits || !settings) return <div className="page" />
+  const split = activeSplit(splits, settings)
 
   return (
     <div className="page">
-      <Header title="Plan" />
+      <Header title="Plan" big />
+      {split ? (
+        <section className="card split-card">
+          <div className="card-title">
+            <h2>{split.name}</h2>
+            <span className="active-badge">Active split</span>
+          </div>
+          <SplitEditor split={split} templates={templates} exercises={exercises} />
+        </section>
+      ) : (
+        <section className="card">
+          <p className="muted">No split yet. Make one under Splits below.</p>
+        </section>
+      )}
       <section className="card">
-        <div className="card-title">
-          <h2>Sessions</h2>
-          <span className="muted small">rotation order</span>
-        </div>
         <ul className="list">
-          {templates.map((t, i) => (
-            <li key={t.id} className="reorder">
-              <button className="row-btn" onClick={() => go(`/plan/${t.id}`)}>
-                {t.name}
-                <small>
-                  {t.inRotation ? `#${templates.filter((x) => x.inRotation).indexOf(t) + 1} in rotation` : 'Not in rotation'} ·{' '}
-                  {t.slots
-                    .map((s) => exercises.find((e) => e.id === s.exerciseIds[0])?.name)
-                    .filter(Boolean)
-                    .join(', ') || 'no exercises'}
-                </small>
-              </button>
-              <div className="updown">
-                <button aria-label={`Move ${t.name} up`} disabled={i === 0} onClick={() => move(i, -1)}>
-                  ▲
-                </button>
-                <button aria-label={`Move ${t.name} down`} disabled={i === templates.length - 1} onClick={() => move(i, 1)}>
-                  ▼
-                </button>
-              </div>
-            </li>
-          ))}
+          <li>
+            <button className="row-btn" onClick={() => go('/exercises')}>
+              Exercise library ›<small>Add exercises, rename them, change weight jumps, hide old ones</small>
+            </button>
+          </li>
+          <li>
+            <button className="row-btn" onClick={() => go('/splits')}>
+              Splits ›
+              <small>
+                {splits.length} {splits.length === 1 ? 'split' : 'splits'} · make a new one, copy, rename or switch
+              </small>
+            </button>
+          </li>
         </ul>
-        <button className="btn wide" onClick={add}>
-          + New session
-        </button>
-      </section>
-      <section className="card">
-        <button className="row-btn" onClick={() => go('/exercises')}>
-          Exercise library ›<small>Add exercises, rename them, change weight jumps, hide old ones</small>
-        </button>
       </section>
       <p className="muted small pad">
         Changes to your plan apply to future workouts. Past workouts and charts stay as they were.
@@ -95,7 +69,13 @@ function TemplateEdit({ id }: { id: string }) {
   const [t, setT] = useState<Template | null | undefined>(undefined)
   const ref = useRef<Template | null>(null)
   const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? []
+  const splits = useLiveQuery(() => db.splits.toArray(), [])
+  const settings = useLiveQuery(getSettings, [])
   const [picker, setPicker] = useState<{ mode: 'add' } | { mode: 'alt'; idx: number } | null>(null)
+  const owner = splits ? splitOf(id, splits) : undefined
+  const ownerIsActive = !owner || !settings || owner.id === activeSplit(splits ?? [], settings)?.id
+  const backTo = ownerIsActive ? '/plan' : `/splits/${owner!.id}`
+  const backLabel = ownerIsActive ? 'Plan' : 'Split'
 
   useEffect(() => {
     void db.templates.get(id).then((x) => {
@@ -108,7 +88,7 @@ function TemplateEdit({ id }: { id: string }) {
   if (t === null)
     return (
       <div className="page">
-        <Header title="Not found" left={<BackButton onClick={() => go('/plan')} label="Plan" />} />
+        <Header title="Not found" left={<BackButton onClick={() => go(backTo)} label={backLabel} />} />
       </div>
     )
 
@@ -123,13 +103,14 @@ function TemplateEdit({ id }: { id: string }) {
 
   const remove = async () => {
     if (!confirm(`Delete “${t.name}”? Past workouts using it are kept.`)) return
-    await db.templates.delete(id)
-    go('/plan')
+    await deleteTemplate(id)
+    go(backTo)
   }
 
   return (
     <div className="page">
-      <Header title="Edit session" left={<BackButton onClick={() => go('/plan')} label="Plan" />} />
+      <Header title="Edit session" left={<BackButton onClick={() => go(backTo)} label={backLabel} />} />
+      {owner && <p className="muted small pad-x">Part of the split “{owner.name}”</p>}
       <section className="card">
         <label className="field col">
           <span>Name</span>
