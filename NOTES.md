@@ -1,7 +1,7 @@
 # Gym Tracker – project notes
 
 ## Current status (2026-12-07)
-- **v2 built, not yet committed/pushed** (waiting for Matt's review). Spec: `briefs/v2-update.md`; look: option B
+- **v2 is live** (pushed 2026-12-07, live site checked). Spec: `briefs/v2-update.md`; look: option B
   "Bold blocks" in `design/mockups/home-options.html`.
   - Morning weigh-in tracker with cut / maintain / bulk goals and on-track status.
   - Split library (Plan → Splits); the old 4 sessions became the active split "Upper/Lower" (4 per week).
@@ -10,9 +10,10 @@
 - Database is now version 2; v1 databases and v1 backup files upgrade automatically (see "Data shapes").
 - Restoring a copy of Matt's real backup (16 workouts) gave 16 weigh-ins, the Upper/Lower split, correct
   "Next up", and populated charts (e2e test `real backup copy restores and migrates`).
-- Next step: Matt reviews → commit → `git push` (deploys to GitHub Pages) → he opens the app on his phone once
-  so the upgrade runs, then takes a fresh backup.
-- Version 1 is live at https://officialmtxstudios.github.io/gym-tracker/
+- Next step: Matt closes/reopens the app on his iPhone (maybe twice) to get v2, checks his history and the
+  Upper/Lower split came through, sets a weight goal, starts daily weigh-ins, and takes a fresh backup.
+- The real-backup e2e test only runs when `GYM_BACKUP_COPY` points at a COPY of a backup (skips otherwise).
+- Live at https://officialmtxstudios.github.io/gym-tracker/
   (repo: https://github.com/officialmtxstudios/gym-tracker, public; GitHub Pages deploys from the
   Actions workflow on every push to `main`).
 
