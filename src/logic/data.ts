@@ -1,8 +1,10 @@
 // Database-level actions shared by the screens.
 import { db, getSettings, newId, updateSettings } from '../db'
-import type { Entry, Exercise, NutritionEntry, Phase, Session, Template, TemplateSlot, WeighIn } from '../types'
+import type { Entry, Exercise, NutritionEntry, Phase, Session, StepDay, Template, TemplateSlot, WeighIn } from '../types'
+import { buildAiExport } from './ai-export'
 import { buildBackup, parseBackup, toCSV, type BackupData, type ParsedBackup } from './backup'
 import { liftHistory, suggest } from './calc'
+import { parseSteps } from './steps'
 
 export async function activeSession(): Promise<Session | undefined> {
   const all = await db.sessions.toArray()
@@ -77,7 +79,7 @@ export async function startSession(template: Template | null): Promise<Session> 
 }
 
 export async function exportBackup(): Promise<BackupData> {
-  const [exercises, templates, sessions, settings, weighins, splits, phases, nutrition] = await Promise.all([
+  const [exercises, templates, sessions, settings, weighins, splits, phases, nutrition, steps] = await Promise.all([
     db.exercises.toArray(),
     db.templates.toArray(),
     db.sessions.toArray(),
@@ -86,8 +88,9 @@ export async function exportBackup(): Promise<BackupData> {
     db.splits.toArray(),
     db.phases.toArray(),
     db.nutrition.toArray(),
+    db.steps.toArray(),
   ])
-  return buildBackup({ exercises, templates, sessions, settings, weighins, splits, phases, nutrition })
+  return buildBackup({ exercises, templates, sessions, settings, weighins, splits, phases, nutrition, steps })
 }
 
 export async function exportCSV(): Promise<string> {
@@ -99,7 +102,12 @@ export async function exportCSV(): Promise<string> {
   return toCSV(sessions, exercises, weighins)
 }
 
-const ALL_TABLES = () => [db.exercises, db.templates, db.sessions, db.settings, db.weighins, db.splits, db.phases, db.nutrition]
+/** The "Export for AI" text file. */
+export async function exportForAI(now = new Date()): Promise<string> {
+  return buildAiExport(await exportBackup(), now)
+}
+
+const ALL_TABLES = () => [db.exercises, db.templates, db.sessions, db.settings, db.weighins, db.splits, db.phases, db.nutrition, db.steps]
 
 /** Replaces everything in the app with the backup's contents (old v1 files are upgraded first). */
 export async function importBackup(text: string): Promise<ParsedBackup> {
@@ -114,6 +122,7 @@ export async function importBackup(text: string): Promise<ParsedBackup> {
     await db.splits.bulkPut(data.splits)
     await db.phases.bulkPut(data.phases)
     await db.nutrition.bulkPut(data.nutrition)
+    await db.steps.bulkPut(data.steps)
   })
   return data
 }
@@ -161,6 +170,15 @@ export async function saveNutrition(entry: Omit<NutritionEntry, 'id'>, id: strin
 
 export async function deleteNutrition(id: string) {
   await db.nutrition.delete(id)
+}
+
+// ---------- Steps ----------
+
+/** Saves the steps found in pasted text. Days already saved are updated, never duplicated. */
+export async function saveSteps(text: string, today: string): Promise<StepDay[]> {
+  const days = parseSteps(text, today)
+  await db.steps.bulkPut(days)
+  return days
 }
 
 /** Saves a file: iPhone share sheet (→ Save to Files / iCloud Drive) when available, else a download. */

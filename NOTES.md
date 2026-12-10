@@ -7,7 +7,7 @@
   - Split library (Plan → Splits); the old 4 sessions became the active split "Upper/Lower" (4 per week).
   - Progress main page redesigned (bodyweight weekly-average chart, recent PRs, search + filters, lift cards).
   - Colour refresh across all screens + full-screen gold PR flash in the workout.
-- Database is now version 3 (v3 only adds the empty `nutrition` table); v1 databases and v1 backup files upgrade automatically (see "Data shapes").
+- Database is now version 4 (v3 and v4 only add the empty `nutrition` and `steps` tables); v1 databases and v1 backup files upgrade automatically (see "Data shapes").
 - Restoring a copy of Matt's real backup (16 workouts) gave 16 weigh-ins, the Upper/Lower split, correct
   "Next up", and populated charts (e2e test `real backup copy restores and migrates`).
 - 2026-12-09: past weigh-ins made easy to edit (Matt couldn't find it): pencil on every day row, and tapping a
@@ -21,9 +21,12 @@
 - 2026-12-09: Nutrition added (Progress → Nutrition card → `#/progress/nutrition`): calories typed in, macros set with one bar
   and two knobs, set once and in effect until changed. See "Nutrition" below. Exercise library got a search box and
   "+ New exercise" at the top, and offers to create what a search can't find.
+- 2026-12-09: Settings → "Export for AI" card: "Paste steps" + one text file for an AI. See "Steps and the AI export" below.
+  The Shortcut instructions (in the app) are NOT yet confirmed on Matt's iPhone; expect a round of fixes. No Steps card on
+  purpose: he has another steps app and only wants steps in the export.
 - Later idea (Matt, not started): a real food tracker to replace MyFitnessPal. He eats only ~20–30 foods, so a personal food list
   with tap-to-log amounts is enough; barcodes and restaurant meals are the hard parts. Try the simple version for a few weeks first.
-- Next step: Matt closes/reopens the app on his iPhone (maybe twice), enters his calories and macros with the real start date, checks his history and the
+- Next step: Matt closes/reopens the app on his iPhone (maybe twice), builds the steps Shortcut and tries Paste steps, enters his calories and macros with the real start date, checks his history and the
   Upper/Lower split came through, sets a weight goal, starts daily weigh-ins, and takes a fresh backup.
 - The real-backup e2e test only runs when `GYM_BACKUP_COPY` points at a COPY of a backup (skips otherwise).
 - Live at https://officialmtxstudios.github.io/gym-tracker/
@@ -49,7 +52,7 @@ Chosen over a native iPhone app because that needs the $99/yr Apple Developer Pr
 - All of the above is editable in the app (Plan tab → sessions; Plan → Splits; Plan → Exercise library; Settings).
 - Bodyweight: morning weigh-in on Home (no longer typed into workouts). Weight goal in Settings or the weight card.
 
-## Data shapes (v3, `src/types.ts`; Dexie schema version 3 in `src/db.ts`)
+## Data shapes (v4, `src/types.ts`; Dexie schema version 4 in `src/db.ts`)
 - `weighins` {date 'YYYY-MM-DD' (local day, the key), weight lb} – one per day, saving again replaces it.
 - `phases` {id, phase 'cut'|'maintain'|'bulk', rate lb/week (positive), startDate} – goal history; a goal applies
   from its start date until the next one. Changing the goal twice on one day edits that day's entry.
@@ -57,6 +60,7 @@ Chosen over a native iPhone app because that needs the $99/yr Apple Developer Pr
   to one split. Template `order` is legacy (kept in step when reordering).
 - `nutrition` {id, startDate, calories, protein, carbs, fat} – macros are whole % of calories adding up to 100; one setup
   per start date, in effect until the next one.
+- `steps` {date, steps} – finished days only, keyed by local day.
 - Settings gained `activeSplitId` and `activeSince` (time the split was made active; rotation restarts there).
   `Settings.weeklyTarget` is legacy (the target lives on the split).
 - `Session.bodyweight` is legacy: new sessions store null. Kept so old backups still read.
@@ -64,7 +68,7 @@ Chosen over a native iPhone app because that needs the $99/yr Apple Developer Pr
   bodyweight becomes the weigh-in for that local day unless one exists (earliest workout that day wins); all
   templates go into split "Upper/Lower" (old weekly target, 4) in old rotation order, made active with
   `activeSince` null so "Next up" continues from history. Orphan templates are added to the active split.
-- Backup file `version: 2` added `weighins`, `splits`, `phases`; `version: 3` adds `nutrition`. Older files still restore
+- Backup file `version: 2` added `weighins`, `splits`, `phases`; `version: 3` adds `nutrition`, `version: 4` adds `steps`. Older files still restore
   (v1 is upgraded on the way in); files from a newer version get a clear "update the app" message. CSV export unchanged; its
   bodyweight column now comes from the weigh-ins.
 
@@ -91,6 +95,16 @@ Chosen over a native iPhone app because that needs the $99/yr Apple Developer Pr
   first session in it). Up / holding / down, holding = within 2%. Deloads ignored, sled never counted.
 - "Change" = a new setup (keeps the old one in the history). "Fix a mistake" / the pencil = edit that setup in place.
 - − / + under a macro: protein trades with carbs; carbs and fat trade with each other.
+
+## Steps and the AI export (`src/logic/steps.ts`, `src/logic/ai-export.ts`, `src/steps-ui.tsx`)
+- Web apps can't read Apple Health, and a Shortcut opening a link would land in Safari, whose data is separate from the
+  home-screen app. So: an iPhone Shortcut copies 90 days of daily totals, and "Paste steps" reads the clipboard (a text box
+  appears if the phone refuses). Pasting again updates days, never duplicates.
+- Expected text: `2026-12-08 8234` per line; other iPhone date styles are read too. Left out: today, and the oldest day of a
+  long paste (the window can start mid-day). A day appearing twice is refused ("Group by" isn't Day), never added up: iPhone and
+  Apple Watch would double count.
+- The AI file: reading notes (incl. macros ±10%, calories are a target not a food log), goals, weekly summary, daily log, every set.
+- CSV and AI file dates are the local day (until 2026-12-09 the CSV used UTC, so evening workouts showed as the next day).
 
 ## Split model (`src/logic/splits.ts`)
 - Active split drives Home "Next up", "Do a different session", the weekly target and the calendar week review
@@ -122,10 +136,11 @@ Chosen over a native iPhone app because that needs the $99/yr Apple Developer Pr
 - `src/logic/calc.ts` lift calculations, PR helpers, bodyweight lookup · `src/logic/weight.ts` weigh-ins, weekly
   averages, goals & status · `src/logic/splits.ts` split library actions · `src/logic/migrate.ts` v1 → v2
 - `src/logic/data.ts` start session, rotation, backup/restore, weigh-in & goal saves, file save
-- `src/logic/backup.ts` backup format (v3, reads v1 and v2) + CSV export
+- `src/logic/backup.ts` backup format (v4, reads v1–v3) + CSV export
 - `src/screens/` Home, Workout (also used to view/edit past sessions), Calendar (month + week review),
   Progress (main list + lift detail), Bodyweight (detail), Nutrition (detail + editor), Plan (active split + session editor),
   Splits (library + split editor), Exercises (library), Settings
+- `src/steps-ui.tsx` Export for AI card and Shortcut instructions
 - `src/nutrition-ui.tsx` macro bar, grams, result rows, Progress card
 - `src/weight-ui.tsx` weight card, weigh-ins sheet, day editor, goal picker · `src/charts.tsx` SVG bodyweight
   chart, mini bars, sparklines · `src/PRFlash.tsx` the gold PR flash · `src/ui.tsx` shared components ·
@@ -144,11 +159,11 @@ Chosen over a native iPhone app because that needs the $99/yr Apple Developer Pr
   that day ("No artifacts named …"). Uploads are named per attempt, so re-running a failed run is safe.
 
 ## Testing
-- `npm test` – 69 logic tests (Vitest): calculations, weekly averages / status, bodyweight lookup, the v1→v2
+- `npm test` – 77 logic tests (Vitest): calculations, weekly averages / status, bodyweight lookup, the v1→v2
   migration (pure, backup file and a real Dexie upgrade), split copy/switch/rotation restart, backup round trip.
-- `npm run e2e` – 11 click-through tests in WebKit at iPhone 15 size, dark mode (Playwright): week from scratch
+- `npm run e2e` – 12 click-through tests in WebKit at iPhone 15 size, dark mode (Playwright): week from scratch
   (weigh-in, PR flash), 6 weeks of history, plan editing, backup/CSV/settings, weigh-in + goal + bodyweight
-  page, Progress search/filters, Home → Needs work, nutrition, split library, light mode, and a real-backup test. Screenshots land in
+  page, Progress search/filters, Home → Needs work, steps + AI export, nutrition, split library, light mode, and a real-backup test. Screenshots land in
   `e2e/shots/` (git-ignored).
 - Real-backup test: restores a COPY of Matt's backup from `GYM_BACKUP_COPY` (env var; defaults to a scratchpad
   path) and skips itself when the file is missing (CI). Its screenshots go next to the copy, never into the

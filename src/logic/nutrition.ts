@@ -64,6 +64,14 @@ export function parseCalories(text: string): number | null {
   return text.trim() && Number.isInteger(n) && n >= 800 && n <= 10000 ? n : null
 }
 
+/** The setup in effect on a day (latest one starting on or before it). */
+export function nutritionOn(day: string, entries: NutritionEntry[]): NutritionEntry | null {
+  return entries.reduce<NutritionEntry | null>(
+    (found, e) => (e.startDate <= day && (!found || e.startDate > found.startDate) ? e : found),
+    null,
+  )
+}
+
 export interface Setup {
   entry: NutritionEntry
   current: boolean

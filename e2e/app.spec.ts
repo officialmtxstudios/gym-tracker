@@ -401,6 +401,52 @@ const daysAgo = (n: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+test('paste steps from the Shortcut and export everything for AI', async ({ page }) => {
+  // The test browser has no share sheet or real clipboard; stand in for what the Shortcut copies.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'canShare', { value: undefined })
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        readText: () => {
+          const t = (window as { clip?: string }).clip
+          return t === undefined ? Promise.reject(new Error('no')) : Promise.resolve(t)
+        },
+      },
+    })
+  })
+  await importHistory(page)
+  const ai = page.getByRole('region', { name: 'Export for AI' })
+  const copy = (t: string) => page.evaluate((x) => void ((window as { clip?: string }).clip = x), t)
+
+  await copy('some other text')
+  await ai.getByRole('button', { name: 'Paste steps' }).click()
+  await expect(ai).toContainText('Nothing saved: no steps found')
+  await copy(Array.from({ length: 30 }, (_, i) => `${daysAgo(29 - i)}T00:00:00-07:00 ${9000 + i}`).join('\n'))
+  await ai.getByRole('button', { name: 'Paste steps' }).click()
+  await expect(ai).toContainText('Saved 28 days of steps') // not today, not the possibly cut-off first day
+  await ai.getByRole('button', { name: 'Paste steps' }).click()
+  await expect(ai).toContainText('(28 days)') // pasting again doesn't add duplicates
+  await shot(page, '29-ai-export')
+
+  const [file] = await Promise.all([page.waitForEvent('download'), ai.getByRole('button', { name: 'Export for AI' }).click()])
+  expect(file.suggestedFilename()).toMatch(/^gym-tracker-for-ai-.*\.txt$/)
+  const text = await (await file.createReadStream()).toArray().then((c) => Buffer.concat(c).toString())
+  expect(text).toMatch(new RegExp(`^${daysAgo(1)},.*,9028,`, 'm'))
+  expect(text).toContain('Flat bench press')
+
+  await ai.getByRole('button', { name: /How to set up/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Steps Shortcut' })).toContainText('Find Health Samples')
+  await page.screenshot({ path: 'e2e/shots/30-shortcut-help.png' })
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+
+  // When the phone won't share the clipboard, there's a box to paste into.
+  await page.evaluate(() => void delete (window as { clip?: string }).clip)
+  await ai.getByRole('button', { name: 'Paste steps' }).click()
+  await ai.getByLabel('Steps text').fill(`${daysAgo(1)} 12345`)
+  await ai.getByRole('button', { name: 'Save steps' }).click()
+  await expect(ai).toContainText('Saved 1 day of steps')
+})
+
 test('nutrition: set calories and macros with the bar, see results, change and fix setups', async ({ page }) => {
   await importHistory(page)
   await page.goto('/#/progress')

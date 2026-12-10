@@ -354,6 +354,19 @@ p {
   justify-content: space-between;
   padding: 10px 2px;
 }
+.steps-help {
+  margin: 4px 0 14px;
+  padding-left: 24px;
+}
+.steps-help li {
+  padding: 5px 0;
+}
+.steps-manual {
+  margin: 8px 0;
+}
+.steps-manual .btn {
+  margin-top: 6px;
+}
 ul.plain {
   margin: 4px 0 12px;
   padding-left: 20px;

@@ -8,6 +8,7 @@ import { fmtDate } from '../format'
 import { useNow } from '../hooks'
 import { Header, NumInput, Toggle } from '../ui'
 import { GoalEditor } from '../weight-ui'
+import { AiExportCard } from '../steps-ui'
 import { TextIcon } from '../icons'
 
 export default function SettingsScreen() {
@@ -23,16 +24,15 @@ export default function SettingsScreen() {
   if (!settings || !phases) return <div className="page" />
 
   const today = dayKey(now)
-  const stamp = now.toISOString().slice(0, 10)
   const backup = async () => {
-    const r = await saveFile(`gym-tracker-backup-${stamp}.json`, JSON.stringify(await exportBackup()), 'application/json')
+    const r = await saveFile(`gym-tracker-backup-${today}.json`, JSON.stringify(await exportBackup()), 'application/json')
     if (r !== 'cancelled') {
       await markBackedUp()
       setMsg('Backup saved.')
     }
   }
   const csv = async () => {
-    await saveFile(`gym-tracker-sets-${stamp}.csv`, await exportCSV(), 'text/csv')
+    await saveFile(`gym-tracker-sets-${today}.csv`, await exportCSV(), 'text/csv')
   }
   const restore = async (file: File | undefined) => {
     if (!file) return
@@ -80,6 +80,8 @@ export default function SettingsScreen() {
           browser there and use <b>Restore from backup</b> with the latest file.
         </p>
       </section>
+
+      <AiExportCard today={today} />
 
       <section className="card">
         <h2 className="tint-teal">

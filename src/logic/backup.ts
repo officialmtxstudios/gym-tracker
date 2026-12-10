@@ -1,18 +1,18 @@
-import type { Exercise, NutritionEntry, PhaseEntry, Session, Settings, Split, Template, WeighIn } from '../types'
+import type { Exercise, NutritionEntry, PhaseEntry, Session, Settings, Split, StepDay, Template, WeighIn } from '../types'
 import { DEFAULT_SETTINGS } from '../types'
-import { bodyweights, epley, fmtTime, loadFor, round1 } from './calc'
+import { bodyweights, dayKey, epley, fmtTime, loadFor, round1 } from './calc'
 import { migrate } from './migrate'
 
-export const BACKUP_VERSION = 3
+export const BACKUP_VERSION = 4
 
 /**
  * Backup file. v1 (Nov 2026) had exercises, templates, sessions, settings. v2 adds weigh-ins,
- * splits and the weight-goal history. v3 adds calories and macros. Older files still restore: v1 is
- * upgraded on the way in, v2 simply has no nutrition.
+ * splits and the weight-goal history. v3 adds calories and macros, v4 adds
+ * steps. Older files still restore: v1 is upgraded on the way in, v2 and v3 simply lack the newer parts.
  */
 export interface BackupData {
   app: 'gym-tracker'
-  version: 3
+  version: 4
   exportedAt: string
   exercises: Exercise[]
   templates: Template[]
@@ -22,6 +22,7 @@ export interface BackupData {
   splits: Split[]
   phases: PhaseEntry[]
   nutrition: NutritionEntry[]
+  steps: StepDay[]
 }
 
 export function buildBackup(
@@ -48,7 +49,7 @@ export function parseBackup(text: string): ParsedBackup {
   }
   const d = raw as Partial<Omit<BackupData, 'version'>> & { version?: unknown }
   if (!d || d.app !== 'gym-tracker') throw new Error("That file isn't a Gym Tracker backup.")
-  if (d.version !== 1 && d.version !== 2 && d.version !== 3) {
+  if (d.version !== 1 && d.version !== 2 && d.version !== 3 && d.version !== 4) {
     throw new Error(
       typeof d.version === 'number' && d.version > BACKUP_VERSION
         ? 'This backup was made by a newer version of the app. Reload the app to update it, then try again.'
@@ -67,6 +68,7 @@ export function parseBackup(text: string): ParsedBackup {
   const nutrition = (Array.isArray(d.nutrition) ? d.nutrition : []).filter(
     (n) => n && n.id && isDay(n.startDate) && n.calories > 0 && n.protein + n.carbs + n.fat === 100,
   )
+  const steps = (Array.isArray(d.steps) ? d.steps : []).filter((s) => s && isDay(s.date) && typeof s.steps === 'number' && s.steps >= 0)
   const settings: Settings = { ...DEFAULT_SETTINGS, ...(d.settings ?? {}), key: 'settings' }
   const r = migrate({ templates: d.templates, sessions: d.sessions, settings, weighins, splits }, fromV1)
   const updated = new Map(r.splitUpdates.map((s) => [s.id, s]))
@@ -82,12 +84,13 @@ export function parseBackup(text: string): ParsedBackup {
     splits: [...splits.map((s) => updated.get(s.id) ?? s), ...r.newSplits],
     phases,
     nutrition,
+    steps,
     fromVersion: d.version,
     migratedWeighins: r.newWeighins.length,
   }
 }
 
-const csvCell = (v: string | number | null | undefined) => {
+export const csvCell = (v: string | number | null | undefined) => {
   const s = v === null || v === undefined ? '' : String(v)
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
@@ -102,7 +105,7 @@ export function toCSV(sessions: Session[], exercises: Exercise[], weighins: Weig
   const done = sessions.filter((s) => s.finishedAt).sort((a, b) => a.date.localeCompare(b.date))
   const bws = bodyweights(done, weighins)
   for (const s of done) {
-    const date = s.date.slice(0, 10)
+    const date = dayKey(new Date(s.date)) // the local day: s.date is UTC, so an evening workout would land on tomorrow
     const bw = bws.get(s.id) ?? null
     for (const e of s.entries) {
       if (e.skipped) continue

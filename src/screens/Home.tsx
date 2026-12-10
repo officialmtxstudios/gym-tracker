@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, getSettings } from '../db'
 import { go } from '../router'
 import type { Template } from '../types'
-import { change4w, daysBetween, liftHistory, liftStatus, needsWork, weekStart, weekSummary } from '../logic/calc'
+import { change4w, dayKey, daysBetween, liftHistory, liftStatus, needsWork, weekStart, weekSummary } from '../logic/calc'
 import { exportBackup, markBackedUp, nextTemplate, saveFile, startSession } from '../logic/data'
 import { activeSplit, splitTemplates } from '../logic/splits'
 import { TEMPLATE_KIND_LABEL, fmtDate, liftNote } from '../format'
@@ -58,7 +58,7 @@ export default function Home() {
 
   const backup = async () => {
     const data = await exportBackup()
-    const r = await saveFile(`gym-tracker-backup-${now.toISOString().slice(0, 10)}.json`, JSON.stringify(data), 'application/json')
+    const r = await saveFile(`gym-tracker-backup-${dayKey(now)}.json`, JSON.stringify(data), 'application/json')
     if (r !== 'cancelled') await markBackedUp()
   }
 

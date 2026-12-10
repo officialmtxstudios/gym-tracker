@@ -72,6 +72,12 @@ export interface NutritionEntry {
   fat: number
 }
 
+/** Steps for one finished day, pasted in from an iPhone Shortcut. */
+export interface StepDay {
+  date: string // 'YYYY-MM-DD' (local day) – the key
+  steps: number
+}
+
 export interface SetLog {
   weight: number
   reps: number
