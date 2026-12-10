@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable, type Transaction } from 'dexie'
 import { SEED_EXERCISES, SEED_SPLIT, SEED_TEMPLATES } from './seed'
 import {
-  DEFAULT_SETTINGS, type Exercise, type PhaseEntry, type Session, type Settings, type Split, type Template,
+  DEFAULT_SETTINGS, type Exercise, type NutritionEntry, type PhaseEntry, type Session, type Settings, type Split, type Template,
   type WeighIn,
 } from './types'
 import { migrate } from './logic/migrate'
@@ -14,6 +14,7 @@ export class GymDB extends Dexie {
   weighins!: EntityTable<WeighIn, 'date'>
   splits!: EntityTable<Split, 'id'>
   phases!: EntityTable<PhaseEntry, 'id'>
+  nutrition!: EntityTable<NutritionEntry, 'id'>
 
   constructor(name = 'gym-tracker') {
     super(name)
@@ -31,6 +32,8 @@ export class GymDB extends Dexie {
         phases: 'id, startDate',
       })
       .upgrade(upgradeToV2)
+    // v3: calories and macros. New table only, nothing existing changes.
+    this.version(3).stores({ nutrition: 'id, startDate' })
     this.on('populate', (tx) => {
       tx.table('exercises').bulkAdd(SEED_EXERCISES)
       tx.table('templates').bulkAdd(SEED_TEMPLATES)

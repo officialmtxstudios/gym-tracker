@@ -1,17 +1,18 @@
-import type { Exercise, PhaseEntry, Session, Settings, Split, Template, WeighIn } from '../types'
+import type { Exercise, NutritionEntry, PhaseEntry, Session, Settings, Split, Template, WeighIn } from '../types'
 import { DEFAULT_SETTINGS } from '../types'
 import { bodyweights, epley, fmtTime, loadFor, round1 } from './calc'
 import { migrate } from './migrate'
 
-export const BACKUP_VERSION = 2
+export const BACKUP_VERSION = 3
 
 /**
  * Backup file. v1 (Nov 2026) had exercises, templates, sessions, settings. v2 adds weigh-ins,
- * splits and the weight-goal history. v1 files still restore: they're upgraded on the way in.
+ * splits and the weight-goal history. v3 adds calories and macros. Older files still restore: v1 is
+ * upgraded on the way in, v2 simply has no nutrition.
  */
 export interface BackupData {
   app: 'gym-tracker'
-  version: 2
+  version: 3
   exportedAt: string
   exercises: Exercise[]
   templates: Template[]
@@ -20,6 +21,7 @@ export interface BackupData {
   weighins: WeighIn[]
   splits: Split[]
   phases: PhaseEntry[]
+  nutrition: NutritionEntry[]
 }
 
 export function buildBackup(
@@ -46,7 +48,7 @@ export function parseBackup(text: string): ParsedBackup {
   }
   const d = raw as Partial<Omit<BackupData, 'version'>> & { version?: unknown }
   if (!d || d.app !== 'gym-tracker') throw new Error("That file isn't a Gym Tracker backup.")
-  if (d.version !== 1 && d.version !== 2) {
+  if (d.version !== 1 && d.version !== 2 && d.version !== 3) {
     throw new Error(
       typeof d.version === 'number' && d.version > BACKUP_VERSION
         ? 'This backup was made by a newer version of the app. Reload the app to update it, then try again.'
@@ -62,6 +64,9 @@ export function parseBackup(text: string): ParsedBackup {
   )
   const splits = (Array.isArray(d.splits) ? d.splits : []).filter((s) => s && s.id && Array.isArray(s.templateIds))
   const phases = (Array.isArray(d.phases) ? d.phases : []).filter((p) => p && p.id && isDay(p.startDate))
+  const nutrition = (Array.isArray(d.nutrition) ? d.nutrition : []).filter(
+    (n) => n && n.id && isDay(n.startDate) && n.calories > 0 && n.protein + n.carbs + n.fat === 100,
+  )
   const settings: Settings = { ...DEFAULT_SETTINGS, ...(d.settings ?? {}), key: 'settings' }
   const r = migrate({ templates: d.templates, sessions: d.sessions, settings, weighins, splits }, fromV1)
   const updated = new Map(r.splitUpdates.map((s) => [s.id, s]))
@@ -76,6 +81,7 @@ export function parseBackup(text: string): ParsedBackup {
     weighins: [...weighins, ...r.newWeighins],
     splits: [...splits.map((s) => updated.get(s.id) ?? s), ...r.newSplits],
     phases,
+    nutrition,
     fromVersion: d.version,
     migratedWeighins: r.newWeighins.length,
   }

@@ -59,6 +59,19 @@ export interface PhaseEntry {
   startDate: string // 'YYYY-MM-DD'
 }
 
+/**
+ * Daily calories and macros: each setup applies from its start date until the next one. Macros are whole
+ * percentages of the calories and always add up to 100. They're approximate (about ±10% on any day).
+ */
+export interface NutritionEntry {
+  id: string
+  startDate: string // 'YYYY-MM-DD', one setup per start date
+  calories: number
+  protein: number
+  carbs: number
+  fat: number
+}
+
 export interface SetLog {
   weight: number
   reps: number

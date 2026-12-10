@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, newId } from '../db'
+import { db } from '../db'
 import { go } from '../router'
 import type { Exercise, ExerciseKind } from '../types'
+import { addExercise } from '../logic/data'
 import { SLED_FORMAT } from '../seed'
 import { KIND_LABEL } from '../format'
 import { BackButton, Header, NumInput, Toggle } from '../ui'
@@ -13,11 +14,17 @@ export default function Exercises({ id }: { id?: string }) {
 
 function ExerciseList() {
   const exercises = useLiveQuery(() => db.exercises.toArray(), [])
+  const [q, setQ] = useState('')
   if (!exercises) return <div className="page" />
-  const sorted = [...exercises].sort((a, b) => a.name.localeCompare(b.name))
-  const add = async () => {
-    const ex: Exercise = { id: newId(), name: 'New exercise', kind: 'barbell', repMin: 6, repMax: 10, increment: 5, isMain: false, hidden: false }
-    await db.exercises.add(ex)
+  const query = q.trim().toLowerCase()
+  const sorted = exercises
+    .filter((e) => e.name.toLowerCase().includes(query))
+    .sort((a, b) => a.name.localeCompare(b.name))
+  const visible = sorted.filter((e) => !e.hidden)
+  const hidden = sorted.filter((e) => e.hidden)
+  const canCreate = query !== '' && !exercises.some((e) => e.name.toLowerCase() === query)
+  const add = async (name: string) => {
+    const ex = await addExercise(name)
     go(`/exercises/${ex.id}`)
   }
   const row = (e: Exercise) => (
@@ -35,16 +42,31 @@ function ExerciseList() {
   return (
     <div className="page">
       <Header title="Exercises" left={<BackButton onClick={() => go('/plan')} label="Plan" />} />
-      <section className="card">
-        <ul className="list">{sorted.filter((e) => !e.hidden).map(row)}</ul>
-        <button className="btn wide" onClick={add}>
+      <div className="search-row">
+        <input className="search" type="search" aria-label="Search exercises" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="btn primary" onClick={() => add('New exercise')}>
           + New exercise
         </button>
-      </section>
-      {sorted.some((e) => e.hidden) && (
+      </div>
+      {(visible.length > 0 || canCreate) && (
+        <section className="card">
+          <ul className="list">
+            {visible.map(row)}
+            {canCreate && (
+              <li>
+                <button className="row-btn accent" onClick={() => add(q.trim())}>
+                  + Create “{q.trim()}”
+                  <small>{sorted.length === 0 ? 'You don’t have this one yet' : 'Not one of the above'}</small>
+                </button>
+              </li>
+            )}
+          </ul>
+        </section>
+      )}
+      {hidden.length > 0 && (
         <section className="card">
           <p className="label">Hidden</p>
-          <ul className="list">{sorted.filter((e) => e.hidden).map(row)}</ul>
+          <ul className="list">{hidden.map(row)}</ul>
         </section>
       )}
     </div>

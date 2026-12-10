@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, newId } from './db'
+import { db } from './db'
 import type { Exercise } from './types'
 import type { LiftStatus } from './logic/calc'
 import { fmtNum } from './logic/calc'
+import { addExercise } from './logic/data'
 import { KIND_LABEL, STATUS_LABEL } from './format'
 
 /** Page header. `big` = tab root: large left-aligned title (Bold blocks look). */
@@ -141,17 +142,7 @@ export function ExercisePicker({
     .filter((e) => !e.hidden && !exclude.includes(e.id) && e.name.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => a.name.localeCompare(b.name))
   const create = async () => {
-    const ex: Exercise = {
-      id: newId(),
-      name: q.trim(),
-      kind: 'barbell',
-      repMin: 6,
-      repMax: 10,
-      increment: 5,
-      isMain: false,
-      hidden: false,
-    }
-    await db.exercises.add(ex)
+    const ex = await addExercise(q.trim())
     setQ('')
     onPick(ex)
   }

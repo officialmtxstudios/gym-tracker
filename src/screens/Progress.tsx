@@ -16,7 +16,9 @@ import { useNow } from '../hooks'
 import { BodyweightChart, Sparkline } from '../charts'
 import { BackButton, Header, PRBadge, StatusDot } from '../ui'
 import { StatusBadge } from '../weight-ui'
+import { NutritionCard } from '../nutrition-ui'
 import Bodyweight from './Bodyweight'
+import Nutrition from './Nutrition'
 import { TextIcon } from '../icons'
 
 Chart.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Filler)
@@ -26,6 +28,7 @@ const NEEDS_WORK = 'needs-work'
 
 export default function Progress({ id, from }: { id?: string; from?: string }) {
   if (id === 'bodyweight') return <Bodyweight />
+  if (id === 'nutrition') return <Nutrition />
   if (id === NEEDS_WORK) return <LiftList needsWorkFirst />
   if (id) return <LiftDetail id={id} backTo={from === NEEDS_WORK ? `/progress/${NEEDS_WORK}` : '/progress'} />
   return <LiftList />
@@ -41,6 +44,7 @@ function LiftList({ needsWorkFirst = false }: { needsWorkFirst?: boolean }) {
   const settings = useLiveQuery(getSettings, [])
   const weighins = useLiveQuery(() => db.weighins.toArray(), [])
   const phases = useLiveQuery(() => db.phases.toArray(), [])
+  const nutrition = useLiveQuery(() => db.nutrition.toArray(), [])
   const nowMs = useNow(60000)
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>(needsWorkFirst ? 'work' : 'all')
@@ -48,7 +52,7 @@ function LiftList({ needsWorkFirst = false }: { needsWorkFirst?: boolean }) {
   const jumpHere = useCallback((el: HTMLElement | null) => {
     if (el && needsWorkFirst) el.scrollIntoView()
   }, [needsWorkFirst])
-  if (!sessions || !exercises || !templates || !splits || !settings || !weighins || !phases) return <div className="page" />
+  if (!sessions || !exercises || !templates || !splits || !settings || !weighins || !phases || !nutrition) return <div className="page" />
   const now = new Date(nowMs)
 
   // Which kinds of session (upper/lower) each lift shows up in – plan and history.
@@ -121,6 +125,8 @@ function LiftList({ needsWorkFirst = false }: { needsWorkFirst?: boolean }) {
           <p className="muted">Log a morning weigh-in on Home to start your chart.</p>
         )}
       </section>
+
+      <NutritionCard nutrition={nutrition} weighins={weighins} sessions={sessions} exercises={exercises} now={now} />
 
       {prs.length > 0 && (
         <section className="pr-strip-wrap" aria-label="Recent PRs">

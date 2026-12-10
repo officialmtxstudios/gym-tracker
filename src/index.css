@@ -14,6 +14,9 @@
   --upper: #3b82f6;
   --lower: #8b5cf6;
   --teal: #14b8a6; /* bodyweight */
+  --protein: #3b82f6;
+  --carbs: #f5b942;
+  --fat: #8b5cf6;
   --gold: #f59e0b; /* PRs */
   --gold-text: #fbbf24;
   --on-color: #ffffff; /* text on gradient blocks */
@@ -1229,6 +1232,186 @@ body:has(.workout) .restbar {
 }
 .best-line {
   margin-top: 8px;
+}
+
+/* Exercise library: search + new */
+.search-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.search-row .search {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.search-row .btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Nutrition: macro bar, grams, results */
+.macro-bar {
+  position: relative;
+  height: 30px;
+  margin: 22px 6px 20px;
+  border-radius: 10px;
+  background: linear-gradient(
+    90deg,
+    var(--protein) var(--p),
+    var(--carbs) var(--p) var(--c),
+    var(--fat) var(--c)
+  );
+}
+.macro-bar.thin {
+  height: 10px;
+  margin: 10px 0;
+  border-radius: 5px;
+}
+.macro-knob {
+  position: absolute;
+  top: 50%;
+  width: 44px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  background: none;
+  transform: translate(-50%, -50%);
+  touch-action: none; /* dragging a knob must not scroll the page */
+  cursor: grab;
+}
+.macro-knob::before {
+  content: '';
+  position: absolute;
+  inset: 5px 14px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 0.45);
+}
+.macro-knob:active {
+  cursor: grabbing;
+}
+.macro-knob:active::before {
+  inset: 3px 12px;
+}
+.macro-grams {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 8px 0;
+  text-align: center;
+}
+.macro-grams strong {
+  display: block;
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.macro-grams .updown {
+  justify-content: center;
+  margin-top: 6px;
+}
+.macro-grams .updown button {
+  width: 44px;
+  height: 44px;
+  color: var(--text);
+  font-size: 20px;
+}
+.macro-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+.macro-name::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--protein);
+}
+.macro-name.carbs::before {
+  background: var(--carbs);
+}
+.macro-name.fat::before {
+  background: var(--fat);
+}
+.cal-entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cal-entry input {
+  width: 140px;
+  height: 56px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card-2);
+  font-size: 28px;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.field-hint {
+  margin: 6px 0 0;
+  color: var(--bad);
+  font-size: 14px;
+}
+.nutrition-form .field-row {
+  margin-top: 14px;
+}
+.nutrition-form input[type='date'] {
+  width: auto;
+}
+.cal-big {
+  margin: 0;
+  font-size: 38px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  line-height: 1.1;
+}
+.cal-big small {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.results {
+  margin: 10px 0 0;
+}
+.results > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 2px;
+  border-top: 1px solid var(--line);
+}
+.results > .sub {
+  padding: 3px 2px 3px 14px;
+  border: 0;
+  font-size: 14px;
+}
+.results dt {
+  color: var(--muted);
+}
+.results dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+.results dd small {
+  display: block;
+  font-weight: 400;
+}
+.lift-up {
+  color: var(--good);
+}
+.lift-down {
+  color: var(--bad);
+}
+.setup-row .results {
+  margin: 0 0 8px;
 }
 
 /* Recent PRs strip */

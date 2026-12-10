@@ -235,6 +235,17 @@ test('everything in the plan can be edited in the app', async ({ page }) => {
   await page.getByRole('button', { name: '‹ Exercises' }).click()
   await expect(page.getByRole('button', { name: /Farmer carry/ })).toContainText('+7.5 lb')
 
+  // Library search, and creating what it can't find
+  await page.getByLabel('Search exercises').fill('squat')
+  await expect(page.locator('.list .row-btn:not(.accent)')).toHaveCount(2)
+  await page.getByLabel('Search exercises').fill('Zercher carry')
+  await shot(page, '23-library-search')
+  await page.getByRole('button', { name: /Create “Zercher carry”/ }).click()
+  await expect(page.getByLabel('Name')).toHaveValue('Zercher carry')
+  await page.getByRole('button', { name: '‹ Exercises' }).click()
+  await expect(page.getByRole('button', { name: /Zercher carry/ })).toBeVisible()
+  await shot(page, '24-library')
+
   // Quick-create an exercise mid-workout
   await page.goto('/')
   await page.getByRole('button', { name: 'Do a different session' }).click()
@@ -384,6 +395,76 @@ test('Home "other lifts" line opens Progress on the lifts that need work', async
   await expect(page.locator('.lift-card', { hasText: 'Back squat' })).toBeVisible()
 })
 
+const daysAgo = (n: number) => {
+  const d = new Date()
+  d.setDate(d.getDate() - n)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+test('nutrition: set calories and macros with the bar, see results, change and fix setups', async ({ page }) => {
+  await importHistory(page)
+  await page.goto('/#/progress')
+  await page.getByRole('button', { name: 'Nutrition', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await page.getByLabel('Calories a day').fill('2,400')
+  const protein = page.getByRole('group', { name: 'Protein' })
+  const carbs = page.getByRole('group', { name: 'Carbs' })
+  const fat = page.getByRole('group', { name: 'Fat' })
+  await expect(protein).toContainText('180 g')
+
+  // Drag the first knob from 30% to 40%: carbs give way, fat stays.
+  const bar = (await page.locator('.macro-bar').boundingBox())!
+  const y = bar.y + bar.height / 2
+  await page.mouse.move(bar.x + bar.width * 0.3, y)
+  await page.mouse.down()
+  await page.mouse.move(bar.x + bar.width * 0.35, y)
+  await page.mouse.move(bar.x + bar.width * 0.4, y)
+  await page.mouse.up()
+  await expect(protein).toContainText('40%')
+  await expect(carbs).toContainText('30%')
+  await expect(fat).toContainText('30%')
+  await page.getByRole('button', { name: 'Fat minus' }).click()
+  await expect(fat).toContainText('29%')
+  await expect(carbs).toContainText('31%')
+  await shot(page, '25-nutrition-editor')
+  await page.getByLabel('Eating this since').fill(daysAgo(35))
+  await page.getByRole('button', { name: 'Save' }).click()
+
+  const now = page.getByRole('region', { name: 'Current setup' })
+  await expect(now).toContainText('2,400')
+  await expect(now).toContainText('Maintenance calories')
+  await expect(now.locator('.sub', { hasText: 'Back squat' })).toContainText(/\+\d+ lb/)
+  await shot(page, '26-nutrition')
+
+  // A new setup from today: the old one moves to the history and keeps its results.
+  await page.getByRole('button', { name: 'Change', exact: true }).click()
+  await page.getByLabel('Calories a day').fill('2800')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(now).toContainText('2,800')
+  await expect(now).toContainText('Results in 20 days')
+  const earlier = page.getByRole('region', { name: 'Earlier setups' })
+  await expect(earlier).toContainText('2,400 cal')
+  await expect(earlier).toContainText('35 days')
+  await shot(page, '27-nutrition-history')
+
+  // Fix the old one, then check it all survives a reload.
+  await earlier.getByRole('button', { name: /Edit setup/ }).click()
+  await page.getByLabel('Calories a day').fill('2450')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await page.reload()
+  await expect(earlier).toContainText('2,450 cal')
+  await page.getByRole('button', { name: '‹ Progress' }).click()
+  await expect(page.getByRole('button', { name: 'Nutrition', exact: true })).toContainText('2,800 cal')
+  await shot(page, '28-progress-nutrition')
+
+  // Deleting the current one brings the earlier one back.
+  await page.getByRole('button', { name: 'Nutrition', exact: true }).click()
+  await page.getByRole('button', { name: 'Fix a mistake' }).click()
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await expect(now).toContainText('2,450')
+  await expect(earlier).toHaveCount(0)
+})
+
 test('split library: copy, rename, switch, new blank split, delete', async ({ page }) => {
   await importHistory(page)
   await page.goto('/#/plan')
@@ -415,7 +496,7 @@ test('split library: copy, rename, switch, new blank split, delete', async ({ pa
   await page.getByRole('button', { name: '+ New blank split' }).click()
   await page.getByLabel('Split name').fill('Full body')
   await page.getByRole('button', { name: '+ New session' }).click()
-  await page.getByLabel('Name').fill('Full body A')
+  await page.getByLabel('Name', { exact: true }).fill('Full body A') // not the split's own name box
   await page.getByRole('button', { name: '‹ Split' }).click()
   await expect(page.getByRole('button', { name: /^Full body A/ })).toBeVisible()
   await page.getByRole('button', { name: '‹ Splits' }).click()

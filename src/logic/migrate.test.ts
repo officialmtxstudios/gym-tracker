@@ -67,7 +67,7 @@ describe('migration from v1', () => {
       exercises: SEED_EXERCISES, templates: V1_TEMPLATES, sessions: V1_SESSIONS, settings: { ...V1_SETTINGS, weeklyTarget: 3 },
     })
     const d = parseBackup(file)
-    expect(d.version).toBe(2)
+    expect(d.version).toBe(3)
     expect(d.fromVersion).toBe(1)
     expect(d.migratedWeighins).toBe(3)
     expect(d.weighins.map((w) => w.date)).toEqual(['2026-11-03', '2026-11-04', '2026-11-07'])
@@ -79,7 +79,7 @@ describe('migration from v1', () => {
   })
 
   it('rejects backups from a newer app version with a clear message', () => {
-    expect(() => parseBackup('{"app":"gym-tracker","version":3,"exercises":[],"templates":[],"sessions":[]}')).toThrow(/newer version/)
+    expect(() => parseBackup('{"app":"gym-tracker","version":4,"exercises":[],"templates":[],"sessions":[]}')).toThrow(/newer version/)
   })
 
   it('upgrades an existing v1 database in place', async () => {
@@ -95,7 +95,7 @@ describe('migration from v1', () => {
 
     const db = new GymDB(name)
     await db.open()
-    expect(db.verno).toBe(2)
+    expect(db.verno).toBe(3)
     expect((await db.weighins.toArray()).map((w) => [w.date, w.weight])).toEqual([
       ['2026-11-03', 214],
       ['2026-11-04', 214.5],
@@ -110,6 +110,33 @@ describe('migration from v1', () => {
     expect(settings.restMainSec).toBe(DEFAULT_SETTINGS.restMainSec) // other settings kept
     expect(await db.sessions.count()).toBe(V1_SESSIONS.length)
     expect(await db.templates.count()).toBe(4)
+    db.close()
+  })
+
+  it('adds nutrition to an existing v2 database without touching anything else', async () => {
+    const name = 'gym-v2-upgrade-test'
+    const old = new Dexie(name)
+    old.version(2).stores({
+      exercises: 'id', templates: 'id, order', sessions: 'id, date', settings: 'key',
+      weighins: 'date', splits: 'id', phases: 'id, startDate',
+    })
+    await old.open()
+    const split = { id: 'mine', name: 'My split', weeklyTarget: 5, templateIds: V1_TEMPLATES.map((t) => t.id) }
+    await old.table('templates').bulkAdd(V1_TEMPLATES)
+    await old.table('sessions').bulkAdd(V1_SESSIONS)
+    await old.table('splits').add(split)
+    await old.table('weighins').add({ date: '2026-12-01', weight: 190.2 })
+    await old.table('phases').add({ id: 'p', phase: 'cut', rate: 1, startDate: '2026-12-01' })
+    old.close()
+
+    const db = new GymDB(name)
+    await db.open()
+    expect(db.verno).toBe(3)
+    expect(await db.nutrition.count()).toBe(0)
+    expect(await db.sessions.count()).toBe(V1_SESSIONS.length)
+    expect(await db.splits.toArray()).toEqual([split]) // the v1 → v2 step didn't run again
+    expect(await db.weighins.toArray()).toEqual([{ date: '2026-12-01', weight: 190.2 }])
+    expect(await db.phases.count()).toBe(1)
     db.close()
   })
 

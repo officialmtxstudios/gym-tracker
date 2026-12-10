@@ -1,6 +1,6 @@
 // Database-level actions shared by the screens.
 import { db, getSettings, newId, updateSettings } from '../db'
-import type { Entry, Exercise, Phase, Session, Template, TemplateSlot, WeighIn } from '../types'
+import type { Entry, Exercise, NutritionEntry, Phase, Session, Template, TemplateSlot, WeighIn } from '../types'
 import { buildBackup, parseBackup, toCSV, type BackupData, type ParsedBackup } from './backup'
 import { liftHistory, suggest } from './calc'
 
@@ -77,7 +77,7 @@ export async function startSession(template: Template | null): Promise<Session> 
 }
 
 export async function exportBackup(): Promise<BackupData> {
-  const [exercises, templates, sessions, settings, weighins, splits, phases] = await Promise.all([
+  const [exercises, templates, sessions, settings, weighins, splits, phases, nutrition] = await Promise.all([
     db.exercises.toArray(),
     db.templates.toArray(),
     db.sessions.toArray(),
@@ -85,8 +85,9 @@ export async function exportBackup(): Promise<BackupData> {
     db.weighins.toArray(),
     db.splits.toArray(),
     db.phases.toArray(),
+    db.nutrition.toArray(),
   ])
-  return buildBackup({ exercises, templates, sessions, settings, weighins, splits, phases })
+  return buildBackup({ exercises, templates, sessions, settings, weighins, splits, phases, nutrition })
 }
 
 export async function exportCSV(): Promise<string> {
@@ -98,7 +99,7 @@ export async function exportCSV(): Promise<string> {
   return toCSV(sessions, exercises, weighins)
 }
 
-const ALL_TABLES = () => [db.exercises, db.templates, db.sessions, db.settings, db.weighins, db.splits, db.phases]
+const ALL_TABLES = () => [db.exercises, db.templates, db.sessions, db.settings, db.weighins, db.splits, db.phases, db.nutrition]
 
 /** Replaces everything in the app with the backup's contents (old v1 files are upgraded first). */
 export async function importBackup(text: string): Promise<ParsedBackup> {
@@ -112,8 +113,18 @@ export async function importBackup(text: string): Promise<ParsedBackup> {
     await db.weighins.bulkPut(data.weighins)
     await db.splits.bulkPut(data.splits)
     await db.phases.bulkPut(data.phases)
+    await db.nutrition.bulkPut(data.nutrition)
   })
   return data
+}
+
+// ---------- Exercises ----------
+
+/** Adds an exercise with sensible defaults (barbell, 6–10 reps, +5 lb). */
+export async function addExercise(name: string): Promise<Exercise> {
+  const ex: Exercise = { id: newId(), name, kind: 'barbell', repMin: 6, repMax: 10, increment: 5, isMain: false, hidden: false }
+  await db.exercises.add(ex)
+  return ex
 }
 
 // ---------- Weigh-ins & weight goal ----------
@@ -136,6 +147,20 @@ export async function setGoal(phase: Phase, rate: number, today: string) {
     if (latest && latest.startDate >= today) await db.phases.update(latest.id, { phase, rate, startDate: latest.startDate })
     else await db.phases.add({ id: newId(), phase, rate, startDate: today })
   })
+}
+
+// ---------- Calories & macros ----------
+
+/** Adds a setup, or changes one when `id` is given. A setup already starting that day is replaced. */
+export async function saveNutrition(entry: Omit<NutritionEntry, 'id'>, id: string | null) {
+  await db.transaction('rw', db.nutrition, async () => {
+    await db.nutrition.where('startDate').equals(entry.startDate).delete()
+    await db.nutrition.put({ ...entry, id: id ?? newId() })
+  })
+}
+
+export async function deleteNutrition(id: string) {
+  await db.nutrition.delete(id)
 }
 
 /** Saves a file: iPhone share sheet (→ Save to Files / iCloud Drive) when available, else a download. */

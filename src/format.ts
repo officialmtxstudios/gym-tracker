@@ -51,6 +51,9 @@ export function fmtDate(iso: string | Date, opts: Intl.DateTimeFormatOptions = {
 }
 
 /** 'YYYY-MM-DD' → "Mon, Dec 7" (local, no timezone shift). */
+/** 2300 → "2,300". */
+export const fmtCal = (n: number) => n.toLocaleString('en-US')
+
 export function fmtDay(key: string, opts?: Intl.DateTimeFormatOptions) {
   const [y, m, d] = key.split('-').map(Number)
   return fmtDate(new Date(y, m - 1, d), opts)
