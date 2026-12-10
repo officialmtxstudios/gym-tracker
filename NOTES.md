@@ -120,7 +120,9 @@ Chosen over a native iPhone app because that needs the $99/yr Apple Developer Pr
   grid, app icon as style reference), `trace.py` (sheet → shapes) and preview pictures. To change an icon: make a
   new sheet in the same layout, run `python3 design/icon-set/trace.py`.
 - `design/icon-1024.png` chosen app icon (Higgsfield, option 2 of 4 in `design/icon-options/`)
-- `.github/workflows/deploy.yml` tests + builds + publishes on every push to `main`
+- `.github/workflows/deploy.yml` tests + builds + publishes on every push to `main`. Two jobs (build, then
+  deploy) since 2026-12-09: the deploy waits until GitHub lists the upload, because deploying too early failed twice
+  that day ("No artifacts named …"). Uploads are named per attempt, so re-running a failed run is safe.
 
 ## Testing
 - `npm test` – 58 logic tests (Vitest): calculations, weekly averages / status, bodyweight lookup, the v1→v2
