@@ -5,7 +5,7 @@ import { db } from './db'
 import { go } from './router'
 import type { Phase, PhaseEntry, WeighIn } from './types'
 import { dayKey, fmtNum } from './logic/calc'
-import { deleteWeighin, saveWeighin, setGoal } from './logic/data'
+import { deleteWeighin, saveWeighin, setGoal, setGoalStart } from './logic/data'
 import {
   MIN_WEIGHINS, ON_TRACK_BAND, MAINTAIN_BAND, PHASES, RATE_PRESETS, WEIGHT_STATUS_LABEL, addDays, chartWeeks, goalText,
   parseWeight, phaseLabel, signed, weekOf, weightSummary, type WeightSummary,
@@ -296,6 +296,7 @@ export function GoalEditor({ current, today, startOpen = true }: { current: Phas
           </div>
         </>
       )}
+      {current && <GoalStart key={current.id} goal={current} today={today} />}
       <p className="muted small">
         {phase === null
           ? 'Pick a phase to see whether your weekly average is on track.'
@@ -303,6 +304,7 @@ export function GoalEditor({ current, today, startOpen = true }: { current: Phas
             ? `On track while your weekly average moves less than ±${fmtNum(MAINTAIN_BAND)} lb a week.`
             : `On track when your weekly average changes within ±${fmtNum(ON_TRACK_BAND)} lb of the goal.`}{' '}
         Weekly averages need {MIN_WEIGHINS}+ weigh-ins.
+        {current && ' Changing the goal starts a new one from today.'}
       </p>
       {current && !startOpen && (
         <button className="link" onClick={() => setOpen(false)}>
@@ -310,5 +312,29 @@ export function GoalEditor({ current, today, startOpen = true }: { current: Phas
         </button>
       )}
     </div>
+  )
+}
+
+/** When this goal really began, for people who set it in the app later. */
+function GoalStart({ goal, today }: { goal: PhaseEntry; today: string }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const min = addDays(today, -3650)
+  return (
+    <label className="field-row goal-start">
+      <span>{phaseLabel(goal)} started</span>
+      <input
+        type="date"
+        aria-label="Goal started"
+        value={draft ?? goal.startDate}
+        min={min}
+        max={today}
+        onChange={(e) => {
+          const day = e.target.value
+          setDraft(day)
+          if (day >= min && day <= today) void setGoalStart(goal.id, day, today) // skips half-typed years
+        }}
+        onBlur={() => setDraft(null)}
+      />
+    </label>
   )
 }

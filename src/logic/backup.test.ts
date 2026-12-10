@@ -4,12 +4,19 @@ import { db } from '../db'
 import { SEED_EXERCISES } from '../seed'
 import type { Session } from '../types'
 import { parseBackup, toCSV } from './backup'
-import { exportBackup, importBackup, startSession } from './data'
+import { exportBackup, importBackup, setGoal, setGoalStart, startSession } from './data'
+import type { ExportData } from './days'
+
+/** Export input with only the parts a test cares about. */
+const data = (over: Partial<ExportData>): ExportData => ({
+  sessions: [benchSession], exercises: SEED_EXERCISES, weighins: [], phases: [], nutrition: [], steps: [], ...over,
+})
+const NOV2 = new Date(2026, 10, 2, 23)
 
 const benchSession: Session = {
   id: 's1',
-  date: '2026-11-02T15:00:00.000Z',
-  finishedAt: '2026-11-02T16:00:00.000Z',
+  date: new Date(2026, 10, 2, 8).toISOString(),
+  finishedAt: new Date(2026, 10, 2, 9).toISOString(),
   templateId: 'upper_a',
   templateName: 'Upper A',
   templateKind: 'upper',
@@ -33,9 +40,9 @@ const benchSession: Session = {
 
 describe('CSV export', () => {
   it('writes one row per completed set with load and estimated 1RM', () => {
-    const lines = toCSV([benchSession], SEED_EXERCISES).trim().split('\n')
+    const lines = toCSV(data({}), NOV2).trim().split('\n')
     expect(lines).toHaveLength(3)
-    expect(lines[1]).toBe('2026-11-02,Upper A,,180,Flat bench press,1,205,6,2,205,246,,,,"felt good, ""strong"""')
+    expect(lines[1]).toBe('2026-11-02,Upper A,,,,,,,,180,Flat bench press,1,205,6,2,205,246,,,,"felt good, ""strong"""')
     expect(lines[2]).toContain('Weighted pull-up,1,25,5,,205,239.2')
   })
 })
@@ -93,14 +100,45 @@ describe('backup file', () => {
 
   it('CSV dates are the local day, even for a late evening workout', () => {
     const late = { ...benchSession, date: new Date(2026, 10, 2, 22, 30).toISOString() }
-    expect(toCSV([late], SEED_EXERCISES).split('\n')[1]).toMatch(/^2026-11-02,/)
+    expect(toCSV(data({ sessions: [late] }), NOV2).split('\n')[1]).toMatch(/^2026-11-02,/)
   })
 
   it('CSV bodyweight comes from the weigh-ins when there are any', () => {
-    const csv = toCSV([benchSession], SEED_EXERCISES, [{ date: '2026-11-02', weight: 190 }])
+    const csv = toCSV(data({ weighins: [{ date: '2026-11-02', weight: 190 }] }), NOV2)
     const lines = csv.trim().split('\n')
-    expect(lines[1].split(',')[3]).toBe('190')
+    expect(lines[1].split(',')[9]).toBe('190')
     expect(lines[2]).toContain('Weighted pull-up,1,25,5,,215') // 190 + 25
+  })
+
+  it('CSV has the calories, macros and steps on every row, and a row for rest days', () => {
+    const csv = toCSV(
+      data({
+        sessions: [benchSession, { ...benchSession, id: 's2', date: new Date(2026, 10, 4, 12).toISOString(), entries: [], notes: 'sick' }],
+        weighins: [{ date: '2026-11-02', weight: 190 }],
+        nutrition: [{ id: 'n', startDate: '2026-11-02', calories: 2000, protein: 40, carbs: 30, fat: 30 }],
+        steps: [{ date: '2026-11-02', steps: 8000 }, { date: '2026-11-03', steps: 9000 }],
+      }),
+      new Date(2026, 10, 4, 23),
+    )
+    const lines = csv.trim().split('\n')
+    expect(lines[1]).toMatch(/^2026-11-02,Upper A,,190,2000,200,150,67,8000,190,Flat bench press,1,205,/)
+    expect(lines[3]).toBe('2026-11-03,,,,2000,200,150,67,9000,,,,,,,,,,,,')
+    expect(lines[4]).toBe('2026-11-04,Upper A,,,2000,200,150,67,,190,,,,,,,,,,,sick')
+    for (const l of [lines[0], lines[3], lines[4]]) expect(l.split(',')).toHaveLength(21)
+  })
+
+  it('a goal can be moved back to when it really began, but not past the goal before it', async () => {
+    await db.phases.clear()
+    await setGoal('bulk', 0.5, '2026-11-01')
+    await setGoal('cut', 0.75, '2026-12-09')
+    const cut = (await db.phases.orderBy('startDate').last())!
+    await setGoalStart(cut.id, '2026-11-09', '2026-12-09')
+    expect((await db.phases.get(cut.id))!.startDate).toBe('2026-11-09')
+    await setGoalStart(cut.id, '2026-10-01', '2026-12-09')
+    expect((await db.phases.get(cut.id))!.startDate).toBe('2026-11-02')
+    await setGoalStart(cut.id, '2027-01-01', '2026-12-09')
+    expect((await db.phases.get(cut.id))!.startDate).toBe('2026-12-09')
+    expect(await db.phases.count()).toBe(2)
   })
 
   it('starts a session from a template with suggestions (bodyweight now comes from weigh-ins)', async () => {

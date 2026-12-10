@@ -4,7 +4,7 @@ import { db, getSettings } from '../db'
 import { back, go } from '../router'
 import type { Entry, Exercise, Session, SetLog, Settings, WeighIn } from '../types'
 import {
-  beats, bestSoFar, bodyweightOn, dayKey, epley, fmtNum, fmtTime, liftHistory, loadFor, parseTime, sessionPRs, setScore,
+  beats, bestSoFar, bodyweightOn, dayKey, epley, fmtNum, fmtTime, liftHistory, loadFor, parseTime, sessionPRs, setScore, sledTime,
   sortWeighins, suggest,
 } from '../logic/calc'
 import { buildEntry } from '../logic/data'
@@ -603,8 +603,9 @@ function SetRow({
 function SledBlock({ sled, onChange }: { sled: NonNullable<Entry['sled']>; onChange: (fn: (s: NonNullable<Entry['sled']>) => void) => void }) {
   const now = useNow(sled.startedAt ? 250 : 60000)
   const running = sled.startedAt !== null
-  const shown = running ? (now - sled.startedAt!) / 1000 : (sled.timeSec ?? 0)
+  const shown = running ? (now - sled.startedAt!) / 1000 : (sledTime(sled) ?? 0)
   const [timeText, setTimeText] = useState<string | null>(null)
+  const time = sledTime(sled)
   return (
     <div className="sled">
       <div className="field-row">
@@ -626,8 +627,8 @@ function SledBlock({ sled, onChange }: { sled: NonNullable<Entry['sled']>; onCha
             aria-label="Total time"
             inputMode="numeric"
             placeholder="0:00"
-            value={timeText ?? (sled.timeSec ? fmtTime(sled.timeSec) : '')}
-            onFocus={() => setTimeText(sled.timeSec ? fmtTime(sled.timeSec) : '')}
+            value={timeText ?? (time ? fmtTime(time) : '')}
+            onFocus={() => setTimeText(time ? fmtTime(time) : '')}
             onChange={(e) => setTimeText(e.target.value)}
             onBlur={() => {
               const v = parseTime(timeText ?? '')
@@ -663,7 +664,7 @@ function SledBlock({ sled, onChange }: { sled: NonNullable<Entry['sled']>; onCha
               })
             }
           >
-            {sled.timeSec ? 'Restart' : 'Start'}
+            {time ? 'Restart' : 'Start'}
           </button>
         )}
       </div>

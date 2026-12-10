@@ -108,6 +108,13 @@ export function bodyweights(sessions: Session[], weighins: WeighIn[] = []): Map<
   return out
 }
 
+/** A shorter sled block than this is a mis-tap on the stopwatch (or "1" typed for a minute), not a real time. */
+export const MIN_SLED_SEC = 10
+
+export function sledTime(sled: SledLog): number | null {
+  return sled.timeSec !== null && sled.timeSec >= MIN_SLED_SEC ? sled.timeSec : null
+}
+
 function pointFor(entry: Entry, kind: ExerciseKind, session: Session, bw: number | null): LiftPoint | null {
   const base = {
     sessionId: session.id,
@@ -127,7 +134,7 @@ function pointFor(entry: Entry, kind: ExerciseKind, session: Session, bw: number
       volume: 0,
       sets: [],
       bestSet: null,
-      sled: entry.sled,
+      sled: { ...entry.sled, timeSec: sledTime(entry.sled) },
     }
   }
   const done = entry.sets.filter((s) => s.done && s.reps > 0)

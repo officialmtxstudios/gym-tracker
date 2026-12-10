@@ -1,6 +1,7 @@
 import type { Exercise, NutritionEntry, PhaseEntry, Session, Settings, Split, StepDay, Template, WeighIn } from '../types'
 import { DEFAULT_SETTINGS } from '../types'
-import { bodyweights, dayKey, epley, fmtTime, loadFor, round1 } from './calc'
+import { bodyweights, epley, fmtTime, loadFor, round1, sledTime } from './calc'
+import { dayLogs, type ExportData } from './days'
 import { migrate } from './migrate'
 
 export const BACKUP_VERSION = 4
@@ -95,41 +96,46 @@ export const csvCell = (v: string | number | null | undefined) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-/** One row per set (sled: one row per block). Opens in Numbers/Excel. */
-export function toCSV(sessions: Session[], exercises: Exercise[], weighins: WeighIn[] = []): string {
+/**
+ * One row per set (sled: one row per block), with that day's weigh-in, calories, macros and steps on every row.
+ * Days without any sets get one row, so steps and calories on rest days aren't lost. Opens in Numbers/Excel.
+ */
+export function toCSV(data: ExportData, now: Date): string {
   const header = [
-    'date', 'session', 'deload', 'bodyweight', 'exercise', 'set', 'weight_lb', 'reps', 'rir',
-    'load_lb', 'est_1rm', 'sled_format', 'sled_time', 'exercise_notes', 'session_notes',
+    'date', 'session', 'deload', 'weigh_in', 'calories', 'protein_g', 'carbs_g', 'fat_g', 'steps', 'bodyweight', 'exercise', 'set',
+    'weight_lb', 'reps', 'rir', 'load_lb', 'est_1rm', 'sled_format', 'sled_time', 'exercise_notes', 'session_notes',
   ]
-  const rows = [header.join(',')]
-  const done = sessions.filter((s) => s.finishedAt).sort((a, b) => a.date.localeCompare(b.date))
-  const bws = bodyweights(done, weighins)
-  for (const s of done) {
-    const date = dayKey(new Date(s.date)) // the local day: s.date is UTC, so an evening workout would land on tomorrow
-    const bw = bws.get(s.id) ?? null
-    for (const e of s.entries) {
-      if (e.skipped) continue
-      const ex = exercises.find((x) => x.id === e.exerciseId)
-      const name = ex?.name ?? e.exerciseId
-      const common = [date, s.templateName, s.deload ? 'yes' : '', bw ?? '', name]
-      if (ex?.kind === 'sled') {
-        if (!e.sled?.done) continue
-        rows.push(
-          [...common, 1, e.sled.weight, '', '', e.sled.weight, '', e.sled.format,
-            e.sled.timeSec ? fmtTime(e.sled.timeSec) : '', e.notes, s.notes].map(csvCell).join(','),
-        )
-        continue
+  const rows: (string | number)[][] = []
+  const days = dayLogs(data, now)
+  const bws = bodyweights(days.flatMap((d) => d.sessions), data.weighins)
+  for (const d of days) {
+    const start = rows.length
+    const facts = [d.weight ?? '', d.food?.calories ?? '', d.food?.protein ?? '', d.food?.carbs ?? '', d.food?.fat ?? '', d.steps ?? '']
+    const blank = Array<string>(9).fill('')
+    for (const s of d.sessions) {
+      const before = rows.length
+      const bw = bws.get(s.id) ?? null
+      const common = [d.day, s.templateName, s.deload ? 'yes' : '', ...facts, bw ?? '']
+      for (const e of s.entries) {
+        if (e.skipped) continue
+        const ex = data.exercises.find((x) => x.id === e.exerciseId)
+        const name = ex?.name ?? e.exerciseId
+        if (ex?.kind === 'sled') {
+          if (!e.sled?.done) continue
+          const time = sledTime(e.sled)
+          rows.push([...common, name, 1, e.sled.weight, '', '', e.sled.weight, '', e.sled.format, time ? fmtTime(time) : '', e.notes, s.notes])
+          continue
+        }
+        e.sets.forEach((set, i) => {
+          if (!set.done) return
+          const load = loadFor(ex?.kind ?? 'barbell', set.weight, bw)
+          const est = epley(load, set.reps)
+          rows.push([...common, name, i + 1, set.weight, set.reps, set.rir ?? '', round1(load), est ? round1(est) : '', '', '', e.notes, s.notes])
+        })
       }
-      e.sets.forEach((set, i) => {
-        if (!set.done) return
-        const load = loadFor(ex?.kind ?? 'barbell', set.weight, bw)
-        const est = epley(load, set.reps)
-        rows.push(
-          [...common, i + 1, set.weight, set.reps, set.rir ?? '', round1(load), est ? round1(est) : '', '', '',
-            e.notes, s.notes].map(csvCell).join(','),
-        )
-      })
+      if (rows.length === before) rows.push([...common, '', ...blank, s.notes]) // nothing ticked in this workout
     }
+    if (rows.length === start && facts.some((f) => f !== '')) rows.push([d.day, '', '', ...facts, '', '', ...blank, ''])
   }
-  return rows.join('\n') + '\n'
+  return [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\n') + '\n'
 }

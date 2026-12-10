@@ -42,9 +42,15 @@ describe('pasted steps', () => {
 describe('Export for AI', () => {
   const session = (day: number, hour: number): Session => ({
     id: `s${day}`, date: new Date(2026, 11, day, hour).toISOString(), finishedAt: new Date(2026, 11, day, hour + 1).toISOString(),
-    templateId: 'upper_a', templateName: 'Upper A', templateKind: 'upper', bodyweight: null, deload: false, notes: '',
+    templateId: 'upper_a', templateName: 'Upper A', templateKind: 'upper', bodyweight: null, deload: false, notes: 'felt\n good',
     entries: [
       { id: 'e', exerciseId: 'bench', slotId: null, repMin: 4, repMax: 6, notes: '', skipped: false, sets: [{ weight: 205, reps: 5, rir: 2, done: true }] },
+      {
+        id: 'p', exerciseId: 'pullup', slotId: null, repMin: 4, repMax: 6, notes: 'easy grip', skipped: false,
+        sets: [{ weight: 25, reps: 5, rir: null, done: true }, { weight: 0, reps: 6, rir: null, done: true }, { weight: 0, reps: 6, rir: null, done: false }],
+      },
+      // a 1 second sled time is a mis-tap, so it's left out
+      { id: 'q', exerciseId: 'sled', slotId: null, repMin: 0, repMax: 0, notes: '', skipped: false, sets: [], sled: { weight: 180, format: '4 x 25 m', timeSec: 1, startedAt: null, done: true } },
     ],
   })
   const nutrition: NutritionEntry[] = [
@@ -53,33 +59,36 @@ describe('Export for AI', () => {
   ]
   const out = buildAiExport(
     {
-      sessions: [session(3, 21), { ...session(9, 9), finishedAt: null }],
+      sessions: [session(3, 21), { ...session(5, 9), bodyweight: 188, entries: [] }, { ...session(9, 9), finishedAt: null }],
       exercises: SEED_EXERCISES,
-      weighins: [{ date: '2026-12-01', weight: 190 }, { date: '2026-12-03', weight: 189 }],
+      weighins: [{ date: '2026-12-01', weight: 190 }, { date: '2026-12-03', weight: 189 }, { date: '2026-12-05', weight: 188 }],
       phases: [{ id: 'p', phase: 'cut', rate: 1, startDate: '2026-12-01' }],
       nutrition,
       steps: [{ date: '2026-11-20', steps: 1 }, { date: '2026-12-02', steps: 8000 }, { date: '2026-12-03', steps: 10001 }],
     },
     new Date(2026, 11, 9, 12),
   )
-  it('lines everything up by day, from the first thing logged to today', () => {
-    expect(out.split('DAILY LOG\n')[1].split('\n\n')[0].split('\n')).toEqual([
-      'date,weight_lb,calories,protein_g,carbs_g,fat_g,steps,workout',
-      '2026-12-01,190,,,,,,',
-      '2026-12-02,,2400,180,240,80,8000,',
-      '2026-12-03,189,2400,180,240,80,10001,Upper A', // a 9 pm workout stays on its own day
-      '2026-12-04,,2400,180,240,80,,',
-      '2026-12-05,,2400,180,240,80,,',
-      '2026-12-06,,2400,180,240,80,,',
-      '2026-12-07,,2400,180,240,80,,',
-      '2026-12-08,,2000,200,150,67,,',
-      '2026-12-09,,2000,200,150,67,,', // the unfinished workout isn't listed
-    ])
+  const day = (d: string) => out.trim().split('\n\n').find((b) => b.startsWith(d))
+  it('puts everything about a day together, from the first thing logged to today', () => {
+    expect(day('2026-12-01')).toBe('2026-12-01 Tue: weight 190 lb, no workout')
+    expect(day('2026-12-02')).toBe('2026-12-02 Wed: 2400 kcal (protein 180 g, carbs 240 g, fat 80 g), 8000 steps, no workout')
+    expect(day('2026-12-03')).toBe( // a 9 pm workout stays on its own day
+      [
+        '2026-12-03 Thu: weight 189 lb, 2400 kcal (protein 180 g, carbs 240 g, fat 80 g), 10001 steps',
+        '  Workout: Upper A',
+        '  - Flat bench press: 205 x 5 (RIR 2) (est. 1RM 239.2)',
+        '  - Weighted pull-up: +25 x 5, +0 x 6 (est. 1RM 249.7) [note: easy grip]',
+        '  - Sled push/pull: 180 lb, 4 x 25 m',
+        '  Workout note: felt good',
+      ].join('\n'),
+    )
+    expect(day('2026-12-05')).toBe('2026-12-05 Sat: weight 188 lb (logged at a workout), 2400 kcal (protein 180 g, carbs 240 g, fat 80 g)\n  Workout: Upper A (no sets were ticked as done)\n  Workout note: felt good')
+    expect(day('2026-12-09')).toBe('2026-12-09 Wed: 2000 kcal (protein 200 g, carbs 150 g, fat 67 g), no workout') // unfinished workout isn't listed
+    expect(day('2026-11-20')).toBeUndefined()
   })
-  it('adds weekly averages, goals, every set and the accuracy note', () => {
-    expect(out).toContain('2026-11-30,189.5,2,2400,9001,2,1')
+  it('adds weekly averages, goals and the accuracy note', () => {
+    expect(out).toContain('2026-11-30,189,3,2400,5,9001,2,2')
     expect(out).toContain('2026-12-01,cut,-1')
-    expect(out).toContain('2026-12-03,Upper A,,189,Flat bench press,1,205,5,2,205,239.2')
     expect(out).toContain('off by about 10%')
   })
   it('still works with an empty app', () => {

@@ -22,11 +22,14 @@
   and two knobs, set once and in effect until changed. See "Nutrition" below. Exercise library got a search box and
   "+ New exercise" at the top, and offers to create what a search can't find.
 - 2026-12-09: Settings → "Export for AI" card: "Paste steps" + one text file for an AI. See "Steps and the AI export" below.
-  The Shortcut instructions (in the app) are NOT yet confirmed on Matt's iPhone; expect a round of fixes. No Steps card on
+  Confirmed working on Matt's iPhone the same day; the in-app instructions were rewritten from what he saw. No Steps card on
   purpose: he has another steps app and only wants steps in the export.
+- 2026-12-09 (later): both exports now hold everything. AI file = one block per day (weight, calories, macros, steps, then that
+  day's workout). Spreadsheet = those same columns on every set row, plus a row for rest days. Weight goals have an editable start
+  date (Matt's cut began Nov 9, he has to set that himself). Sled times under 10 seconds are ignored.
 - Later idea (Matt, not started): a real food tracker to replace MyFitnessPal. He eats only ~20–30 foods, so a personal food list
   with tap-to-log amounts is enough; barcodes and restaurant meals are the hard parts. Try the simple version for a few weeks first.
-- Next step: Matt closes/reopens the app on his iPhone (maybe twice), builds the steps Shortcut and tries Paste steps, enters his calories and macros with the real start date, checks his history and the
+- Next step: Matt closes/reopens the app on his iPhone (maybe twice), sets his cut's start date, ticks the sets missing on Nov 3, Nov 4 and Dec 5 if he did them, enters his calories and macros with the real start date, checks his history and the
   Upper/Lower split came through, sets a weight goal, starts daily weigh-ins, and takes a fresh backup.
 - The real-backup e2e test only runs when `GYM_BACKUP_COPY` points at a COPY of a backup (skips otherwise).
 - Live at https://officialmtxstudios.github.io/gym-tracker/
@@ -103,7 +106,12 @@ Chosen over a native iPhone app because that needs the $99/yr Apple Developer Pr
 - Expected text: `2026-12-08 8234` per line; other iPhone date styles are read too. Left out: today, and the oldest day of a
   long paste (the window can start mid-day). A day appearing twice is refused ("Group by" isn't Day), never added up: iPhone and
   Apple Watch would double count.
-- The AI file: reading notes (incl. macros ±10%, calories are a target not a food log), goals, weekly summary, daily log, every set.
+- `src/logic/days.ts` lines everything up by local day; both exports are built from it, so they can't disagree.
+- The AI file: reading notes (incl. macros ±10%, calories are a target not a food log), goals, weekly summary, then day by day.
+  Weigh-ins that came from old workouts are marked "logged at a workout". Only ticked sets are listed.
+- Spreadsheet: `weigh_in` is that day's weigh-in; `bodyweight` is the one used for pull-ups and dips (may be from an earlier day).
+- `sledTime` (calc.ts) drops sled times under 10 seconds everywhere (mis-taps); the stored value is left alone.
+- `setGoalStart` (data.ts): a goal's start can't go past today or before the previous goal.
 - CSV and AI file dates are the local day (until 2026-12-09 the CSV used UTC, so evening workouts showed as the next day).
 
 ## Split model (`src/logic/splits.ts`)
@@ -159,7 +167,7 @@ Chosen over a native iPhone app because that needs the $99/yr Apple Developer Pr
   that day ("No artifacts named …"). Uploads are named per attempt, so re-running a failed run is safe.
 
 ## Testing
-- `npm test` – 77 logic tests (Vitest): calculations, weekly averages / status, bodyweight lookup, the v1→v2
+- `npm test` – 79 logic tests (Vitest): calculations, weekly averages / status, bodyweight lookup, the v1→v2
   migration (pure, backup file and a real Dexie upgrade), split copy/switch/rotation restart, backup round trip.
 - `npm run e2e` – 12 click-through tests in WebKit at iPhone 15 size, dark mode (Playwright): week from scratch
   (weigh-in, PR flash), 6 weeks of history, plan editing, backup/CSV/settings, weigh-in + goal + bodyweight

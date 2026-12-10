@@ -51,7 +51,7 @@ export function AiExportCard({ today }: { today: string }) {
         Export for AI
       </h2>
       <p className="muted small">
-        One file with your weight, calories, macros, steps and every set, lined up by day. Run your steps Shortcut, paste, then export.
+        One file with each day’s weight, calories, macros, steps and lifts together. Run your steps Shortcut, paste, then export.
       </p>
       <div className="btn-col">
         <button className="btn" onClick={paste}>
@@ -96,35 +96,41 @@ function ShortcutHelp({ open, onClose }: { open: boolean; onClose: () => void })
       <p className="muted small">You only do this once. Wording can differ a little between iPhone versions.</p>
       <ol className="steps-help">
         <li>
-          Open the <b>Shortcuts</b> app, tap <b>+</b>, and name it “Copy steps”.
+          Open the <b>Shortcuts</b> app, tap <b>+</b>, and name it “Copy steps”. You add each action below with the <b>Search</b> bar at
+          the bottom.
         </li>
         <li>
-          Add the action <b>Find Health Samples</b>. Set <b>Type</b> to <b>Steps</b>.
+          Add <b>Find Health Samples</b>. Set <b>Type</b> to <b>Steps</b>.
         </li>
         <li>
-          Set <b>Start Date</b> to <b>is in the last {STEP_WINDOW_DAYS} days</b>.
+          Set the <b>Start Date</b> line to <b>is in the last {STEP_WINDOW_DAYS} days</b>. (<b>is after</b> with an early enough date works
+          too.)
         </li>
         <li>
-          Open that action’s extra options and set <b>Group by</b> to <b>Day</b>. This one matters most.
+          In the same box, set <b>Group by</b> to <b>Day</b> and turn <b>Fill Missing</b> off.
         </li>
         <li>
-          Add <b>Repeat with Each</b>. It should pick up the Health Samples by itself.
+          Add <b>Repeat with Each</b> (not plain “Repeat”). It should say “Repeat with each item in <b>Health Samples</b>”.
         </li>
         <li>
-          Inside the repeat, add <b>Text</b>. In it, put the variable <b>Repeat Item</b>, a space, then <b>Repeat Item</b> again.
+          Add <b>Text</b>. It must sit between <b>Repeat</b> and <b>End Repeat</b>; press and hold to drag it there.
         </li>
         <li>
-          Tap the first Repeat Item and choose <b>Start Date</b>, with the date format <b>ISO 8601</b>. Tap the second and choose{' '}
+          Tap inside the Text box. Don’t type the words: tap <b>Repeat Item</b> in the row above the keyboard, type a space, then tap{' '}
+          <b>Repeat Item</b> again. You get two blue bubbles.
+        </li>
+        <li>
+          Tap the first bubble and choose <b>Start Date</b> (date format <b>ISO 8601</b> if you see it). Tap the second and choose{' '}
           <b>Value</b>.
         </li>
         <li>
-          Below <b>End Repeat</b>, add <b>Combine Text</b>, set to <b>New Lines</b>.
+          Below <b>End Repeat</b>, add <b>Combine Text</b>. It should say “Combine <b>Repeat Results</b> with <b>New Lines</b>”.
         </li>
         <li>
-          Last, add <b>Copy to Clipboard</b>.
+          Last, add <b>Copy to Clipboard</b>. It should say “Copy <b>Combined Text</b> to clipboard”.
         </li>
         <li>
-          Run it once and allow access to your steps. Then come back here and tap <b>Paste steps</b>.
+          Tap the play button and allow access to your steps. Then come back here and tap <b>Paste steps</b>.
         </li>
       </ol>
       <p className="muted small">

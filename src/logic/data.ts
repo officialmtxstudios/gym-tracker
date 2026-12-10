@@ -5,6 +5,7 @@ import { buildAiExport } from './ai-export'
 import { buildBackup, parseBackup, toCSV, type BackupData, type ParsedBackup } from './backup'
 import { liftHistory, suggest } from './calc'
 import { parseSteps } from './steps'
+import { addDays } from './weight'
 
 export async function activeSession(): Promise<Session | undefined> {
   const all = await db.sessions.toArray()
@@ -93,13 +94,8 @@ export async function exportBackup(): Promise<BackupData> {
   return buildBackup({ exercises, templates, sessions, settings, weighins, splits, phases, nutrition, steps })
 }
 
-export async function exportCSV(): Promise<string> {
-  const [exercises, sessions, weighins] = await Promise.all([
-    db.exercises.toArray(),
-    db.sessions.toArray(),
-    db.weighins.toArray(),
-  ])
-  return toCSV(sessions, exercises, weighins)
+export async function exportCSV(now = new Date()): Promise<string> {
+  return toCSV(await exportBackup(), now)
 }
 
 /** The "Export for AI" text file. */
@@ -155,6 +151,18 @@ export async function setGoal(phase: Phase, rate: number, today: string) {
     const latest = all[all.length - 1]
     if (latest && latest.startDate >= today) await db.phases.update(latest.id, { phase, rate, startDate: latest.startDate })
     else await db.phases.add({ id: newId(), phase, rate, startDate: today })
+  })
+}
+
+/** Moves a goal's start day. Stays after the goal before it and never goes past today. */
+export async function setGoalStart(id: string, startDate: string, today: string) {
+  await db.transaction('rw', db.phases, async () => {
+    const all = await db.phases.orderBy('startDate').toArray()
+    const i = all.findIndex((p) => p.id === id)
+    if (i < 0) return
+    const earliest = i > 0 ? addDays(all[i - 1].startDate, 1) : startDate
+    const clamped = startDate < earliest ? earliest : startDate > today ? today : startDate
+    await db.phases.update(id, { startDate: clamped })
   })
 }
 

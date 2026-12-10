@@ -354,6 +354,9 @@ p {
   justify-content: space-between;
   padding: 10px 2px;
 }
+.goal-start input[type='date'] {
+  width: 170px;
+}
 .steps-help {
   margin: 4px 0 14px;
   padding-left: 24px;

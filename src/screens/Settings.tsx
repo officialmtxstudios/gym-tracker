@@ -83,7 +83,7 @@ export default function SettingsScreen() {
 
       <AiExportCard today={today} />
 
-      <section className="card">
+      <section className="card" aria-label="Weight goal">
         <h2 className="tint-teal">
           <TextIcon name="target" />
           Weight goal

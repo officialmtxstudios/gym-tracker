@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { historyBackup } from './fixture'
@@ -68,7 +68,11 @@ test('first workouts from scratch: Upper A then Lower A', async ({ page }) => {
   await sledCard.getByRole('button', { name: 'Start' }).click()
   await page.waitForTimeout(1300)
   await sledCard.getByRole('button', { name: 'Stop' }).click()
-  await expect(sledCard.getByLabel('Total time')).toHaveValue('0:01')
+  await expect(sledCard.getByLabel('Total time')).toHaveValue('') // a second or two is a mis-tap, not a time
+  await expect(sledCard.getByRole('switch', { name: 'Done' })).toBeChecked()
+  await sledCard.getByLabel('Total time').fill('5:00')
+  await sledCard.getByLabel('Total time').blur()
+  await expect(sledCard.getByLabel('Total time')).toHaveValue('5:00')
 
   // Swap standing → seated calf raise from the exercise menu
   await card(page, 'Standing calf raise').getByRole('button', { name: /Standing calf raise/ }).click()
@@ -266,7 +270,7 @@ test('backup, spreadsheet export and settings', async ({ page }) => {
   ])
   expect(csv.suggestedFilename()).toMatch(/^gym-tracker-sets-.*\.csv$/)
   const text = await (await csv.createReadStream()).toArray().then((c) => Buffer.concat(c).toString())
-  expect(text.split('\n')[0]).toContain('date,session,deload,bodyweight,exercise')
+  expect(text.split('\n')[0]).toContain('date,session,deload,weigh_in,calories,protein_g,carbs_g,fat_g,steps,bodyweight,exercise')
   expect(text).toContain('Flat bench press')
 
   const [backup] = await Promise.all([
@@ -344,7 +348,15 @@ test('morning weigh-in, weight goal and bodyweight chart', async ({ page }) => {
   // Goal also lives in Settings
   await page.goto('/#/settings')
   await expect(page.getByRole('button', { name: 'Steady 0.5' })).toHaveAttribute('aria-pressed', 'true')
+  // Say when the cut really began
+  await page.getByLabel('Goal started').fill(daysAgo(30))
+  await page.getByLabel('Goal started').blur()
+  await expect(page.getByLabel('Goal started')).toHaveValue(daysAgo(30))
+  await page.reload()
+  await expect(page.getByLabel('Goal started')).toHaveValue(daysAgo(30))
+  await page.getByRole('region', { name: 'Weight goal' }).screenshot({ path: 'e2e/shots/31-goal-start.png' })
   await page.getByRole('button', { name: 'Maintain', exact: true }).click()
+  await expect(page.getByLabel('Goal started')).toHaveValue(daysAgo(0)) // a new goal starts today
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Morning weigh-in details' })).toContainText('Maintain')
 })
@@ -431,11 +443,12 @@ test('paste steps from the Shortcut and export everything for AI', async ({ page
   const [file] = await Promise.all([page.waitForEvent('download'), ai.getByRole('button', { name: 'Export for AI' }).click()])
   expect(file.suggestedFilename()).toMatch(/^gym-tracker-for-ai-.*\.txt$/)
   const text = await (await file.createReadStream()).toArray().then((c) => Buffer.concat(c).toString())
-  expect(text).toMatch(new RegExp(`^${daysAgo(1)},.*,9028,`, 'm'))
+  expect(text).toMatch(new RegExp(`^${daysAgo(1)} .*9028 steps`, 'm'))
+  writeFileSync('e2e/shots/ai-export.txt', text) // to read through by eye
   expect(text).toContain('Flat bench press')
 
   await ai.getByRole('button', { name: /How to set up/ }).click()
-  await expect(page.getByRole('dialog', { name: 'Steps Shortcut' })).toContainText('Find Health Samples')
+  await expect(page.getByRole('dialog', { name: 'Steps Shortcut' })).toContainText('two blue bubbles')
   await page.screenshot({ path: 'e2e/shots/30-shortcut-help.png' })
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
 
