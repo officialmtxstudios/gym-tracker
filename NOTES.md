@@ -10,6 +10,8 @@
 - Database is now version 2; v1 databases and v1 backup files upgrade automatically (see "Data shapes").
 - Restoring a copy of Matt's real backup (16 workouts) gave 16 weigh-ins, the Upper/Lower split, correct
   "Next up", and populated charts (e2e test `real backup copy restores and migrates`).
+- 2026-12-09: past weigh-ins made easy to edit (Matt couldn't find it): pencil on every day row, and tapping a
+  week on the Bodyweight chart opens its 7 days to fix, add or delete. Pull-up/dip loads follow the fix.
 - Next step: Matt closes/reopens the app on his iPhone (maybe twice) to get v2, checks his history and the
   Upper/Lower split came through, sets a weight goal, starts daily weigh-ins, and takes a fresh backup.
 - The real-backup e2e test only runs when `GYM_BACKUP_COPY` points at a COPY of a backup (skips otherwise).

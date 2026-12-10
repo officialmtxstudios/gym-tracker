@@ -20,6 +20,7 @@ export default function Bodyweight() {
   const nowMs = useNow(60000)
   const [all, setAll] = useState(false)
   const [showAll, setShowAll] = useState(false)
+  const [week, setWeek] = useState<string | null>(null)
   if (!weighins || !phases) return <div className="page" />
   const now = new Date(nowMs)
   const today = dayKey(now)
@@ -27,6 +28,8 @@ export default function Bodyweight() {
   const weeks = chartWeeks(sum.weeks, phases, now, all ? null : 12)
   const newestFirst = [...weighins].sort((a, b) => b.date.localeCompare(a.date))
   const shown = showAll ? newestFirst : newestFirst.slice(0, 30)
+  const byDate = new Map(weighins.map((w) => [w.date, w]))
+  const weekDays = week && weeks.some((w) => w.week === week) ? Array.from({ length: 7 }, (_, i) => addDays(week, i)).filter((d) => d <= today) : []
   const hasCut = weeks.some((w) => w.phase?.phase === 'cut')
   const hasBulk = weeks.some((w) => w.phase?.phase === 'bulk')
 
@@ -60,7 +63,26 @@ export default function Bodyweight() {
         {weeks.length === 0 ? (
           <p className="muted">Your chart appears after your first weigh-in.</p>
         ) : (
-          <BodyweightChart weeks={weeks} tall />
+          <>
+            <BodyweightChart weeks={weeks} tall selected={week} onWeek={(w) => setWeek(w === week ? null : w)} />
+            {weekDays.length > 0 ? (
+              <div className="week-days" role="region" aria-label="Weigh-ins for the selected week">
+                <div className="card-title">
+                  <h3>Week of {fmtDay(week!, { month: 'short', day: 'numeric' })}</h3>
+                  <button className="link" onClick={() => setWeek(null)}>
+                    Close
+                  </button>
+                </div>
+                <ul className="list">
+                  {weekDays.map((d) => (
+                    <DayRow key={d} day={d} entry={byDate.get(d)} today={today} />
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="chart-hint">Tap a bar to see or fix that week’s weigh-ins</p>
+            )}
+          </>
         )}
         <div className="seg small">
           <button className={!all ? 'on' : ''} onClick={() => setAll(false)}>
@@ -122,6 +144,7 @@ export default function Bodyweight() {
 
       <section className="card">
         <h2>Weigh-ins</h2>
+        {newestFirst.length > 0 && <p className="muted small">Tap a day to fix or delete it.</p>}
         <AddWeighin today={today} />
         <ul className="list">
           {shown.map((w) => (

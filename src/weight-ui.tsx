@@ -196,7 +196,12 @@ export function DayRow({ day, entry, today }: { day: string; entry: WeighIn | un
           }}
         >
           <span>{name}</span>
-          <strong className={entry ? '' : 'muted'}>{entry ? `${fmtNum(entry.weight)} lb` : '—'}</strong>
+          <span className="day-val">
+            <strong className={entry ? '' : 'muted'}>{entry ? `${fmtNum(entry.weight)} lb` : '—'}</strong>
+            <svg className="pencil" viewBox="0 0 24 24" aria-hidden>
+              <path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 013 0l.5.5a2.1 2.1 0 010 3L8.500 19z M14 6.500l3.500 3.500" />
+            </svg>
+          </span>
         </button>
       </li>
     )

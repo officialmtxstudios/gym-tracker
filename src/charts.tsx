@@ -49,9 +49,19 @@ export function MiniBars({ weeks }: { weeks: ChartWeek[] }) {
 
 /**
  * Weekly-average bars (coloured by on-track status, uncounted weeks lighter), daily weigh-ins
- * as faint dots, cut/bulk periods shaded behind.
+ * as faint dots, cut/bulk periods shaded behind. With `onWeek`, tapping anywhere in a week's column picks it.
  */
-export function BodyweightChart({ weeks, tall = false }: { weeks: ChartWeek[]; tall?: boolean }) {
+export function BodyweightChart({
+  weeks,
+  tall = false,
+  selected = null,
+  onWeek,
+}: {
+  weeks: ChartWeek[]
+  tall?: boolean
+  selected?: string | null
+  onWeek?: (week: string) => void
+}) {
   const W = 340
   const H = tall ? 220 : 160
   const padL = 30
@@ -74,7 +84,7 @@ export function BodyweightChart({ weeks, tall = false }: { weeks: ChartWeek[]; t
     <svg
       className="bw-chart"
       viewBox={`0 0 ${W} ${H}`}
-      role="img"
+      role={onWeek ? 'group' : 'img'}
       aria-label={last ? `Weekly average bodyweight, latest ${fmtNum(last.avg)} lb` : 'Weekly average bodyweight'}
     >
       {weeks.map((w, i) =>
@@ -122,6 +132,28 @@ export function BodyweightChart({ weeks, tall = false }: { weeks: ChartWeek[]; t
           </text>
         ) : null,
       )}
+      {onWeek &&
+        weeks.map((w, i) => (
+          <rect
+            key={`h${w.week}`}
+            className={`hit${w.week === selected ? ' on' : ''}`}
+            role="button"
+            tabIndex={0}
+            aria-label={`Week of ${fmtDay(w.week, { month: 'short', day: 'numeric' })}`}
+            aria-pressed={w.week === selected}
+            x={padL + i * slot}
+            y={0}
+            width={slot}
+            height={H}
+            rx="4"
+            onClick={() => onWeek(w.week)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' && e.key !== ' ') return
+              e.preventDefault()
+              onWeek(w.week)
+            }}
+          />
+        ))}
     </svg>
   )
 }

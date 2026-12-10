@@ -306,6 +306,19 @@ test('morning weigh-in, weight goal and bodyweight chart', async ({ page }) => {
   await expect(page.locator('.week-row').first()).toContainText('1 of 4 needed')
   await shot(page, '13-bodyweight-detail')
 
+  // Tap a past week on the chart → its days open underneath; fix one, and the list below follows
+  await page.locator('.bw-chart .hit').nth(-2).click()
+  const weekPanel = page.getByRole('region', { name: 'Weigh-ins for the selected week' })
+  await expect(weekPanel.locator('li')).toHaveCount(7)
+  await weekPanel.locator('.day-row', { hasText: ' lb' }).first().click()
+  await weekPanel.locator('.day-edit input').fill('177.7')
+  await weekPanel.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(weekPanel).toContainText('177.7 lb')
+  await expect(page.locator('.day-row', { hasText: '177.7 lb' })).toHaveCount(2)
+  await shot(page, '21-bodyweight-week-edit')
+  await weekPanel.getByRole('button', { name: 'Close' }).click()
+  await expect(weekPanel).toBeHidden()
+
   // The workout uses this morning's weigh-in for pull-ups and dips
   await page.goto('/')
   await page.getByRole('button', { name: 'Start Upper A' }).click()

@@ -1469,6 +1469,44 @@ input.search[type='search'] {
   background: color-mix(in srgb, var(--bad) 22%, var(--card));
   color: var(--bad);
 }
+.day-val {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pencil {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.bw-chart .hit {
+  fill: transparent;
+  cursor: pointer;
+  outline: none;
+}
+.bw-chart .hit.on,
+.bw-chart .hit:focus-visible {
+  fill: color-mix(in srgb, var(--text) 13%, transparent);
+}
+.chart-hint {
+  margin: 2px 0 12px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--teal);
+}
+.week-days {
+  margin: 4px 0 14px;
+  padding: 8px 12px 2px;
+  border-radius: 12px;
+  background: var(--card-2);
+}
+.week-days h3 {
+  margin: 0;
+  font-size: 16px;
+}
 .day-row {
   display: flex !important;
   justify-content: space-between;
