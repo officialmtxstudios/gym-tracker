@@ -3,10 +3,10 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, getSettings } from '../db'
 import { go } from '../router'
 import type { Template } from '../types'
-import { change4w, daysBetween, fmtNum, headline, liftHistory, liftStatus, weekStart, weekSummary } from '../logic/calc'
+import { change4w, daysBetween, liftHistory, liftStatus, needsWork, weekStart, weekSummary } from '../logic/calc'
 import { exportBackup, markBackedUp, nextTemplate, saveFile, startSession } from '../logic/data'
 import { activeSplit, splitTemplates } from '../logic/splits'
-import { TEMPLATE_KIND_LABEL, fmtDate } from '../format'
+import { TEMPLATE_KIND_LABEL, fmtDate, liftNote } from '../format'
 import { useNow } from '../hooks'
 import { Header, Sheet, StatusDot } from '../ui'
 import { WeightCard } from '../weight-ui'
@@ -41,14 +41,15 @@ export default function Home() {
   const needBackup = finishedCount > 0 && (lastBackupDays === null || lastBackupDays >= 7)
 
   const lifts = exercises
-    .filter((e) => !e.hidden)
+    .filter((e) => !e.hidden && e.kind !== 'sled')
     .map((ex) => {
       const pts = liftHistory(sessions, ex, weighins)
-      return { ex, pts, status: liftStatus(pts, now, settings.stallWeeks), delta: change4w(pts, now) }
+      return { ex, pts, status: liftStatus(pts, now, settings.stallWeeks) }
     })
     .filter((l) => l.pts.length > 0)
-    .sort((a, b) => Number(b.ex.isMain) - Number(a.ex.isMain) || a.ex.name.localeCompare(b.ex.name))
-  const attention = lifts.filter((l) => l.status.status === 'stalled' || l.status.status === 'watch')
+    .sort((a, b) => a.ex.name.localeCompare(b.ex.name))
+  const mainLifts = lifts.filter((l) => l.ex.isMain)
+  const othersStuck = lifts.filter((l) => !l.ex.isMain && needsWork(l.ex, l.status)).length
 
   const start = async (t: Template | null) => {
     const s = await startSession(t)
@@ -152,42 +153,33 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="card">
+      <section className="card" aria-label="Main lifts">
         <div className="card-title">
-          <h2>Lifts</h2>
-          <span className="muted small">est. 1RM · 4 wk</span>
+          <h2>Main lifts</h2>
+          <button className="link" onClick={() => go('/progress')}>
+            Progress ›
+          </button>
         </div>
-        {attention.length > 0 && (
-          <div className="attention">
-            {attention.map((l) => (
-              <button key={l.ex.id} className={`chip ${l.status.status}`} onClick={() => go(`/progress/${l.ex.id}`)}>
-                {l.status.status === 'stalled' ? 'Stalled' : 'Slowing'}: {l.ex.name} ({l.status.weeksSinceBest} wks)
+        {mainLifts.length === 0 && <p className="muted">Your main lifts will appear here after you train them.</p>}
+        <ul className="list">
+          {mainLifts.map(({ ex, pts, status }) => (
+            <li key={ex.id}>
+              <button className="row-btn lift" onClick={() => go(`/progress/${ex.id}`)}>
+                <StatusDot status={status.status} />
+                <span>{ex.name}</span>
+                <span className={`lift-note ${status.status}`}>{liftNote(status, change4w(pts, now))}</span>
               </button>
-            ))}
-          </div>
-        )}
-        {lifts.length === 0 ? (
-          <p className="muted">Your lifts will appear here after your first workout.</p>
-        ) : (
-          <ul className="list">
-            {lifts.map(({ ex, pts, status, delta }) => {
-              const last = pts[pts.length - 1]
-              const h = ex.kind === 'sled' ? last.top?.weight : headline(last)
-              return (
-                <li key={ex.id}>
-                  <button className="row-btn lift" onClick={() => go(`/progress/${ex.id}`)}>
-                    <StatusDot status={status.status} />
-                    <span className="name">{ex.name}</span>
-                    <span className="val pill">{h !== null && h !== undefined ? `${fmtNum(Math.round(h))} lb` : '—'}</span>
-                    <span className={`delta ${delta === null ? '' : delta > 0 ? 'pos' : delta < 0 ? 'neg' : ''}`}>
-                      {delta === null ? '' : `${delta > 0 ? '+' : ''}${fmtNum(Math.round(delta))}`}
-                    </span>
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        )}
+            </li>
+          ))}
+          {othersStuck > 0 && (
+            <li>
+              <button className="row-btn lift-more" onClick={() => go('/progress/needs-work')}>
+                {othersStuck} other {othersStuck === 1 ? 'lift' : 'lifts'} slowing or stalled
+                <span aria-hidden="true">›</span>
+              </button>
+            </li>
+          )}
+        </ul>
       </section>
 
       <Sheet open={choose} onClose={() => setChoose(false)} title="Start a session">

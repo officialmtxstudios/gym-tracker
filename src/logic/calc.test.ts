@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { SEED_EXERCISES, SEED_TEMPLATES } from '../seed'
 import type { Entry, Session, SetLog } from '../types'
 import {
-  bestSoFar, change4w, epley, fmtTime, liftHistory, liftStatus, parseTime, recentPRs, sessionPRs, suggest, weekStart,
+  bestSoFar, change4w, epley, fmtTime, liftHistory, liftStatus, needsWork, parseTime, recentPRs, sessionPRs, suggest, weekStart,
   weekSummary, weeklySeries,
 } from './calc'
 import { nextTemplate } from './data'
+import { liftNote } from '../format'
 
 const exercise = (id: string) => SEED_EXERCISES.find((e) => e.id === id)!
 const sets = (weight: number, ...reps: number[]): SetLog[] => reps.map((r) => ({ weight, reps: r, rir: null, done: true }))
@@ -159,6 +160,22 @@ describe('liftStatus (stall detection, 3 weeks)', () => {
   })
   it('is "idle" if the lift has not been trained for over 3 weeks', () => {
     expect(statusAfter(weekly([200, 205, 210, 215]), 30)).toBe('idle')
+  })
+})
+
+describe('needsWork and liftNote', () => {
+  it('flags slowing and stalled lifts, but never the sled', () => {
+    expect(needsWork(exercise('bench'), { status: 'stalled', weeksSinceBest: 4 })).toBe(true)
+    expect(needsWork(exercise('bench'), { status: 'watch', weeksSinceBest: 2 })).toBe(true)
+    expect(needsWork(exercise('bench'), { status: 'idle', weeksSinceBest: 9 })).toBe(false)
+    expect(needsWork(exercise('sled'), { status: 'stalled', weeksSinceBest: 4 })).toBe(false)
+  })
+  it('puts the state in a few words', () => {
+    expect(liftNote({ status: 'stalled', weeksSinceBest: 4 }, -16)).toBe('Stalled · 4 wks')
+    expect(liftNote({ status: 'watch', weeksSinceBest: 1 }, 0)).toBe('Slowing · 1 wk')
+    expect(liftNote({ status: 'progressing', weeksSinceBest: 0 }, 5.8)).toBe('Up 6 lb')
+    expect(liftNote({ status: 'progressing', weeksSinceBest: 0 }, -2)).toBe('Progressing')
+    expect(liftNote({ status: 'idle', weeksSinceBest: 9 }, 3)).toBe('Not trained lately')
   })
 })
 

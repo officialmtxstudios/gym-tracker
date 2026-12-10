@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { CategoryScale, Chart, Filler, LinearScale, LineElement, PointElement, Tooltip } from 'chart.js'
 import { Line } from 'react-chartjs-2'
@@ -6,7 +6,7 @@ import { db, getSettings } from '../db'
 import { go } from '../router'
 import type { Exercise, TemplateKind } from '../types'
 import {
-  change4w, fmtNum, fmtTime, headline, liftHistory, liftStatus, recentPRs, sessionPRs, weeklySeries, weekStart,
+  change4w, fmtNum, fmtTime, headline, liftHistory, liftStatus, needsWork, recentPRs, sessionPRs, weeklySeries, weekStart,
   type Metric,
 } from '../logic/calc'
 import { activeSplit, splitTemplates } from '../logic/splits'
@@ -21,15 +21,19 @@ import { TextIcon } from '../icons'
 
 Chart.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Filler)
 
-export default function Progress({ id }: { id?: string }) {
+/** `#/progress/needs-work` is the list, already filtered; `from` sends a lift's back button there again. */
+const NEEDS_WORK = 'needs-work'
+
+export default function Progress({ id, from }: { id?: string; from?: string }) {
   if (id === 'bodyweight') return <Bodyweight />
-  if (id) return <LiftDetail id={id} />
+  if (id === NEEDS_WORK) return <LiftList needsWorkFirst />
+  if (id) return <LiftDetail id={id} backTo={from === NEEDS_WORK ? `/progress/${NEEDS_WORK}` : '/progress'} />
   return <LiftList />
 }
 
-type Filter = 'all' | 'upper' | 'lower' | 'split'
+type Filter = 'all' | 'upper' | 'lower' | 'split' | 'work'
 
-function LiftList() {
+function LiftList({ needsWorkFirst = false }: { needsWorkFirst?: boolean }) {
   const sessions = useLiveQuery(() => db.sessions.toArray(), [])
   const exercises = useLiveQuery(() => db.exercises.toArray(), [])
   const templates = useLiveQuery(() => db.templates.toArray(), [])
@@ -39,7 +43,11 @@ function LiftList() {
   const phases = useLiveQuery(() => db.phases.toArray(), [])
   const nowMs = useNow(60000)
   const [q, setQ] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
+  const [filter, setFilter] = useState<Filter>(needsWorkFirst ? 'work' : 'all')
+  // Arriving from Home's "other lifts" line: skip past the bodyweight chart, straight to the lifts.
+  const jumpHere = useCallback((el: HTMLElement | null) => {
+    if (el && needsWorkFirst) el.scrollIntoView()
+  }, [needsWorkFirst])
   if (!sessions || !exercises || !templates || !splits || !settings || !weighins || !phases) return <div className="page" />
   const now = new Date(nowMs)
 
@@ -56,11 +64,16 @@ function LiftList() {
     .filter((e) => !e.hidden)
     .filter((e) => !query || e.name.toLowerCase().includes(query))
     .filter((e) =>
-      filter === 'all' ? true : filter === 'split' ? inSplit.has(e.id) : (kinds.get(e.id)?.has(filter) ?? false),
+      filter === 'all' || filter === 'work' ? true : filter === 'split' ? inSplit.has(e.id) : (kinds.get(e.id)?.has(filter) ?? false),
     )
-    .map((ex) => ({ ex, pts: liftHistory(sessions, ex, weighins) }))
+    .map((ex) => {
+      const pts = liftHistory(sessions, ex, weighins)
+      return { ex, pts, st: liftStatus(pts, now, settings.stallWeeks) }
+    })
+    .filter((r) => filter !== 'work' || needsWork(r.ex, r.st))
     .sort(
       (a, b) =>
+        (filter === 'work' ? Number(b.st.status === 'stalled') - Number(a.st.status === 'stalled') : 0) ||
         Number(inSplit.has(b.ex.id)) - Number(inSplit.has(a.ex.id)) ||
         Number(b.ex.isMain) - Number(a.ex.isMain) ||
         a.ex.name.localeCompare(b.ex.name),
@@ -72,6 +85,7 @@ function LiftList() {
   const bwWeeks = chartWeeks(sum.weeks, phases, now, 12)
   const filters: { key: Filter; label: string }[] = [
     { key: 'all', label: 'All' },
+    { key: 'work', label: 'Needs work' },
     { key: 'upper', label: 'Upper' },
     { key: 'lower', label: 'Lower' },
     ...(split ? [{ key: 'split' as const, label: split.name }] : []),
@@ -132,7 +146,7 @@ function LiftList() {
       )}
 
       <input className="search" type="search" aria-label="Search lifts" placeholder="Search lifts" value={q} onChange={(e) => setQ(e.target.value)} />
-      <div className="chips filters" role="group" aria-label="Filter lifts">
+      <div ref={jumpHere} className="chips filters" role="group" aria-label="Filter lifts">
         {filters.map((f) => (
           <button key={f.key} className={`chip ${filter === f.key ? 'on' : ''}`} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
             {f.label}
@@ -141,8 +155,7 @@ function LiftList() {
       </div>
 
       <div className="lift-grid">
-        {withData.map(({ ex, pts }) => {
-          const st = liftStatus(pts, now, settings.stallWeeks)
+        {withData.map(({ ex, pts, st }) => {
           const last = pts[pts.length - 1]
           const isSled = ex.kind === 'sled'
           const h = isSled ? last.top?.weight : headline(last)
@@ -153,7 +166,7 @@ function LiftList() {
           )
           const status = isSled ? 'sled' : st.status
           return (
-            <button key={ex.id} className={`lift-card st-${status}`} onClick={() => go(`/progress/${ex.id}`)}>
+            <button key={ex.id} className={`lift-card st-${status}`} onClick={() => go(`/progress/${ex.id}${filter === 'work' ? `/${NEEDS_WORK}` : ''}`)}>
               <span className="lc-name">{ex.name}</span>
               <span className="lc-status">{isSled ? 'Sled' : STATUS_SHORT[st.status]}</span>
               <Sparkline values={series.map((w) => w.value)} tone={status} label={`${ex.name} trend`} />
@@ -171,7 +184,7 @@ function LiftList() {
         })}
       </div>
       {withData.length === 0 && (
-        <p className="muted pad">{query || filter !== 'all' ? 'No lifts match.' : 'Charts appear once you’ve logged a workout.'}</p>
+        <p className="muted pad">{filter === 'work' && !query ? 'Nothing is slowing or stalled right now.' : query || filter !== 'all' ? 'No lifts match.' : 'Charts appear once you’ve logged a workout.'}</p>
       )}
       {without.length > 0 && (
         <section className="card">
@@ -246,7 +259,7 @@ const METRICS: Record<'lift' | 'sled', { key: Metric; label: string }[]> = {
   ],
 }
 
-function LiftDetail({ id }: { id: string }) {
+function LiftDetail({ id, backTo }: { id: string; backTo: string }) {
   const ex = useLiveQuery(() => db.exercises.get(id), [id])
   const sessions = useLiveQuery(() => db.sessions.toArray(), [])
   const settings = useLiveQuery(getSettings, [])
@@ -282,7 +295,7 @@ function LiftDetail({ id }: { id: string }) {
 
   return (
     <div className="page">
-      <Header title={ex.name} left={<BackButton onClick={() => go('/progress')} label="Progress" />} />
+      <Header title={ex.name} left={<BackButton onClick={() => go(backTo)} label="Progress" />} />
       <section className="card">
         {!isSled && (
           <p className={`status-line ${st.status}`}>

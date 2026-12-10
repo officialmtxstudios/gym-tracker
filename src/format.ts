@@ -1,6 +1,6 @@
 // Labels and formatting shared by the screens (kept out of component files for fast refresh).
 import type { ExerciseKind, TemplateKind } from './types'
-import type { LiftStatus } from './logic/calc'
+import type { LiftStatus, StatusInfo } from './logic/calc'
 import type { WeightStatus } from './logic/weight'
 
 export const STATUS_LABEL: Record<LiftStatus, string> = {
@@ -17,6 +17,14 @@ export const STATUS_SHORT: Record<LiftStatus, string> = {
   watch: 'Slowing',
   stalled: 'Stalled',
   idle: 'Not trained lately',
+}
+
+/** A lift's state in a few words, e.g. "Up 6 lb" or "Stalled · 4 wks". `delta` = change over 4 weeks. */
+export function liftNote({ status, weeksSinceBest }: StatusInfo, delta: number | null): string {
+  if (status === 'stalled' || status === 'watch')
+    return `${STATUS_SHORT[status]} · ${weeksSinceBest} ${weeksSinceBest === 1 ? 'wk' : 'wks'}`
+  const up = Math.round(delta ?? 0)
+  return status === 'progressing' && up > 0 ? `Up ${up} lb` : STATUS_SHORT[status]
 }
 
 export const KIND_LABEL: Record<ExerciseKind, string> = {

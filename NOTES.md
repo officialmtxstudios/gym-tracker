@@ -15,7 +15,10 @@
 - 2026-12-09: solid icon set added (Matt picked solid over outline): tabs, weigh-in pencil and scale, Next up,
   New bests, Recent PRs, PR flash, backup reminder, Settings headings, Plan links, swap hint. Kept off individual
   lifts, the Last upper/lower tiles and basic + − ✓ controls on purpose (no "random pictures everywhere").
-- Next step: Matt closes/reopens the app on his iPhone (maybe twice) to get v2 and the new icons, checks his history and the
+- 2026-12-09: Home's "Lifts" section (Matt: "ugly") replaced by a small "Main lifts" card: only lifts marked main in the
+  Exercise library, one row each with a dot and a few words ("Up 6 lb" = est. 1RM over 4 weeks, "Stalled · 4 wks"). One quiet line
+  for the smaller lifts opens Progress on the new "Needs work" filter (`#/progress/needs-work`). The sled is no longer flagged.
+- Next step: Matt closes/reopens the app on his iPhone (maybe twice) to get v2, the new icons and the Main lifts card, checks his history and the
   Upper/Lower split came through, sets a weight goal, starts daily weigh-ins, and takes a fresh backup.
 - The real-backup e2e test only runs when `GYM_BACKUP_COPY` points at a COPY of a backup (skips otherwise).
 - Live at https://officialmtxstudios.github.io/gym-tracker/
@@ -93,7 +96,7 @@ Chosen over a native iPhone app because that needs the $99/yr Apple Developer Pr
   reps reset to bottom of range; otherwise same weight, +1 rep per set (capped at top).
 - Stall: no new best for `stallWeeks` (default 3) weeks, deload sessions ignored. "Slowing" one week
   earlier. Needs stallWeeks+1 weeks of history ("Building history" before that); "Not trained
-  recently" if not done within the window.
+  recently" if not done within the window. `needsWork` (calc.ts) = slowing or stalled, sled never counted; `liftNote` (format.ts) = the Home wording.
 
 ## Code map
 - `src/types.ts` data shapes · `src/seed.ts` starting exercises, templates & the Upper/Lower split ·
@@ -120,11 +123,11 @@ Chosen over a native iPhone app because that needs the $99/yr Apple Developer Pr
 - `.github/workflows/deploy.yml` tests + builds + publishes on every push to `main`
 
 ## Testing
-- `npm test` – 56 logic tests (Vitest): calculations, weekly averages / status, bodyweight lookup, the v1→v2
+- `npm test` – 58 logic tests (Vitest): calculations, weekly averages / status, bodyweight lookup, the v1→v2
   migration (pure, backup file and a real Dexie upgrade), split copy/switch/rotation restart, backup round trip.
-- `npm run e2e` – 9 click-through tests in WebKit at iPhone 15 size, dark mode (Playwright): week from scratch
+- `npm run e2e` – 10 click-through tests in WebKit at iPhone 15 size, dark mode (Playwright): week from scratch
   (weigh-in, PR flash), 6 weeks of history, plan editing, backup/CSV/settings, weigh-in + goal + bodyweight
-  page, Progress search/filters, split library, light mode, and a real-backup test. Screenshots land in
+  page, Progress search/filters, Home → Needs work, split library, light mode, and a real-backup test. Screenshots land in
   `e2e/shots/` (git-ignored).
 - Real-backup test: restores a COPY of Matt's backup from `GYM_BACKUP_COPY` (env var; defaults to a scratchpad
   path) and skips itself when the file is missing (CI). Its screenshots go next to the copy, never into the

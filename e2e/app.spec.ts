@@ -84,7 +84,7 @@ test('first workouts from scratch: Upper A then Lower A', async ({ page }) => {
 
   await expect(page.getByText('2 / 4 sessions')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Start Upper B' })).toBeVisible()
-  await expect(page.locator('.row-btn.lift', { hasText: 'Back squat' })).toContainText('312 lb') // 275 × 4 reps
+  await expect(page.locator('.row-btn.lift', { hasText: 'Back squat' })).toContainText('Building history')
   await shot(page, '03-home-after-two')
 
   // Upper B: swap incline DB → incline barbell
@@ -137,8 +137,12 @@ test('first workouts from scratch: Upper A then Lower A', async ({ page }) => {
 test('with 6 weeks of history: stall flag, suggestions, charts, calendar', async ({ page }) => {
   await importHistory(page)
   await page.goto('/')
-  const stalled = page.getByRole('button', { name: /Stalled: Flat bench press \(3 wks\)/ })
-  await expect(stalled).toBeVisible()
+  const mainLifts = page.getByRole('region', { name: 'Main lifts' })
+  const stalled = mainLifts.getByRole('button', { name: /Flat bench press/ })
+  await expect(stalled).toContainText('Stalled · 3 wks')
+  await expect(mainLifts.getByRole('button', { name: /Back squat/ })).toContainText(/Up \d+ lb/)
+  await expect(mainLifts).not.toContainText('Barbell row') // smaller lifts and the sled stay off Home
+  await expect(mainLifts).not.toContainText('Sled')
   await expect(page.getByRole('button', { name: 'Start Upper A' })).toBeVisible()
   await shot(page, '04-home-history')
 
@@ -358,6 +362,26 @@ test('progress page: bodyweight chart, recent PRs, search and filters', async ({
   await page.getByRole('button', { name: '‹ Progress' }).click()
   await page.locator('.bw-card').click()
   await expect(page.getByRole('heading', { name: 'Bodyweight' })).toBeVisible()
+})
+
+test('Home "other lifts" line opens Progress on the lifts that need work', async ({ page }) => {
+  await importHistory(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: '1 other lift slowing or stalled' }).click()
+  const filter = page.getByRole('button', { name: 'Needs work', exact: true })
+  await expect(filter).toHaveAttribute('aria-pressed', 'true')
+  await expect(filter).toBeInViewport()
+  await expect(page.locator('.lift-card')).toHaveCount(2) // bench, RDL
+  await expect(page.locator('.lift-card', { hasText: 'RDL' })).toBeInViewport()
+  await shot(page, '22-progress-needs-work')
+
+  // A lift opened from here comes back here; the Progress tab shows everything again.
+  await page.locator('.lift-card', { hasText: 'RDL' }).click()
+  await expect(page.getByRole('heading', { name: 'RDL' })).toBeVisible()
+  await page.getByRole('button', { name: '‹ Progress' }).click()
+  await expect(page.locator('.lift-card')).toHaveCount(2)
+  await page.locator('.tabbar').getByRole('button', { name: 'Progress' }).click()
+  await expect(page.locator('.lift-card', { hasText: 'Back squat' })).toBeVisible()
 })
 
 test('split library: copy, rename, switch, new blank split, delete', async ({ page }) => {

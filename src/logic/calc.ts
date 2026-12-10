@@ -239,6 +239,11 @@ export function liftStatus(points: LiftPoint[], now: Date, stallWeeks: number): 
   return { status: 'progressing', weeksSinceBest }
 }
 
+/** Slowing or stalled. Sleds are never judged: a heavier sled isn't the goal every time. */
+export function needsWork(ex: Exercise, s: StatusInfo): boolean {
+  return ex.kind !== 'sled' && (s.status === 'stalled' || s.status === 'watch')
+}
+
 /** Headline number for a lift: estimated 1RM if available, otherwise top-set weight. */
 export function headline(p: LiftPoint): number | null {
   return p.e1rm ?? p.top?.weight ?? null

@@ -22,7 +22,7 @@ const TABS: { path: string; label: string; icon: IconName }[] = [
 ]
 
 export default function App() {
-  const [section = '', param] = useRoute()
+  const [section = '', param, sub] = useRoute()
   let screen
   switch (section) {
     case 'workout':
@@ -32,7 +32,7 @@ export default function App() {
       screen = <Calendar />
       break
     case 'progress':
-      screen = <Progress key={param} id={param} />
+      screen = <Progress key={param} id={param} from={sub} />
       break
     case 'plan':
       screen = <Plan key={param} id={param} />

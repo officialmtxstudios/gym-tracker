@@ -59,7 +59,7 @@ export function historyBackup(now = new Date()) {
     add(new Date(mon.getTime() + DAY), 'lower_a', [
       sled(90 + w * 10, 180 - w * 5),
       straight('squat', 225 + w * 10, [6, 6, 6, 6], 4, 6),
-      straight('rdl', 185 + w * 10, [8, 8, 8], 6, 8),
+      straight('rdl', 185 + Math.min(w, 2) * 10, [8, 8, 8], 6, 8), // stalls, like bench
       straight('calf_standing', 150 + w * 5, [12, 12, 12], 8, 12),
       straight('tib', 20 + w * 5, [20, 20], 12, 20),
     ])

@@ -304,12 +304,35 @@ p {
 }
 .row-btn.lift {
   display: grid;
-  grid-template-columns: 14px 1fr auto 48px;
+  grid-template-columns: 12px 1fr auto;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
-.row-btn.lift .val {
+.row-btn.lift .dot-idle,
+.row-btn.lift .dot-new {
+  background: var(--muted);
+}
+.lift-note {
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.lift-note.progressing {
+  color: var(--good);
+}
+.lift-note.watch {
+  color: var(--warn);
+}
+.lift-note.stalled {
+  color: var(--bad);
+}
+.row-btn.lift-more {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
 }
 .delta {
   text-align: right;
@@ -386,12 +409,6 @@ ul.plain {
 .status-line.watch {
   color: var(--warn);
 }
-.attention {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 6px 0;
-}
 .chip {
   display: inline-flex;
   align-items: center;
@@ -410,12 +427,6 @@ ul.plain {
   min-height: 34px;
   padding: 0 4px;
   font-weight: 600;
-}
-.chip.stalled {
-  background: color-mix(in srgb, var(--bad) 22%, var(--card));
-}
-.chip.watch {
-  background: color-mix(in srgb, var(--warn) 22%, var(--card));
 }
 .chip.add {
   color: var(--accent);
@@ -1143,9 +1154,6 @@ body:has(.workout) .restbar {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.row-btn.lift .val.pill {
-  justify-self: end;
-}
 
 /* Tinted headers and kind colours */
 .tint-teal {
@@ -1362,7 +1370,14 @@ body:has(.workout) .restbar {
   outline: 1px solid var(--line);
 }
 .chips.filters {
+  gap: 5px;
   margin: 0 0 10px;
+  scroll-margin-top: calc(env(safe-area-inset-top) + 76px); /* clears the sticky header */
+}
+.chips.filters .chip {
+  padding: 0 9px;
+  font-size: 13px; /* all five fit on one line of an iPhone */
+  white-space: nowrap;
 }
 .chip.on {
   background: var(--accent);
