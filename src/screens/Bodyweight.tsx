@@ -12,6 +12,7 @@ import { useNow } from '../hooks'
 import { BodyweightChart } from '../charts'
 import { BackButton, Header } from '../ui'
 import { DayRow, GoalEditor, StatusBadge } from '../weight-ui'
+import { TextIcon } from '../icons'
 
 /** Bodyweight detail: weekly-average chart, goal, weekly table and every weigh-in (editable). */
 export default function Bodyweight() {
@@ -115,7 +116,10 @@ export default function Bodyweight() {
       </section>
 
       <section className="card">
-        <h2>Weight goal</h2>
+        <h2>
+          <TextIcon name="target" className="teal" />
+          Weight goal
+        </h2>
         <GoalEditor current={sum.phase} today={today} startOpen={false} />
       </section>
 

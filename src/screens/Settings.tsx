@@ -8,6 +8,7 @@ import { fmtDate } from '../format'
 import { useNow } from '../hooks'
 import { Header, NumInput, Toggle } from '../ui'
 import { GoalEditor } from '../weight-ui'
+import { TextIcon } from '../icons'
 
 export default function SettingsScreen() {
   const settings = useLiveQuery(getSettings, [])
@@ -54,7 +55,10 @@ export default function SettingsScreen() {
     <div className="page">
       <Header title="Settings" big />
       <section className="card">
-        <h2>Backup & export</h2>
+        <h2>
+          <TextIcon name="backup" size={22} className="accent" />
+          Backup & export
+        </h2>
         <p className="muted small">
           Last backup: {lastDays === null ? 'never' : lastDays === 0 ? 'today' : `${lastDays} days ago`}
         </p>
@@ -78,12 +82,18 @@ export default function SettingsScreen() {
       </section>
 
       <section className="card">
-        <h2 className="tint-teal">Weight goal</h2>
+        <h2 className="tint-teal">
+          <TextIcon name="target" />
+          Weight goal
+        </h2>
         <GoalEditor current={phaseOn(today, phases)} today={today} />
       </section>
 
       <section className="card">
-        <h2>Rest timer</h2>
+        <h2>
+          <TextIcon name="stopwatch" className="accent" />
+          Rest timer
+        </h2>
         <Toggle label="Start automatically when a set is ticked" checked={settings.restTimerOn} onChange={(v) => updateSettings({ restTimerOn: v })} />
         <div className="field-row">
           <span>Main lifts (sec)</span>
@@ -96,7 +106,10 @@ export default function SettingsScreen() {
       </section>
 
       <section className="card">
-        <h2>Stall alerts</h2>
+        <h2>
+          <TextIcon name="bell" className="accent" />
+          Stall alerts
+        </h2>
         <div className="field-row">
           <span>Stalled after (weeks)</span>
           <NumInput label="Stall weeks" decimal={false} step={1} min={2} value={settings.stallWeeks} onChange={(v) => updateSettings({ stallWeeks: v })} />

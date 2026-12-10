@@ -13,6 +13,7 @@ import {
 import { WEIGHT_STATUS_TONE, fmtDay } from './format'
 import { MiniBars } from './charts'
 import { NumInput, Sheet } from './ui'
+import { Icon, TextIcon } from './icons'
 
 /** Sub-line text for the weight card: week average and change. */
 function weekLine(sum: WeightSummary, today: string): string[] {
@@ -83,7 +84,10 @@ export function WeightCard({ weighins, phases, now }: { weighins: WeighIn[]; pha
           aria-label="Morning weigh-in details"
           onClick={() => setSheet('history')}
         >
-          <p className="label">{label}</p>
+          <p className="label">
+            <TextIcon name="scale" size={17} />
+            {label}
+          </p>
           <div className="wt-row">
             <div>
               <div className="wt-big">
@@ -105,7 +109,10 @@ export function WeightCard({ weighins, phases, now }: { weighins: WeighIn[]; pha
       ) : (
         <section className="card weight">
           <div className="card-title">
-            <p className="label">{label}</p>
+            <p className="label">
+              <TextIcon name="scale" size={17} />
+              {label}
+            </p>
             <button className="wt-link" onClick={() => setSheet('history')}>
               History ›
             </button>
@@ -198,9 +205,7 @@ export function DayRow({ day, entry, today }: { day: string; entry: WeighIn | un
           <span>{name}</span>
           <span className="day-val">
             <strong className={entry ? '' : 'muted'}>{entry ? `${fmtNum(entry.weight)} lb` : '—'}</strong>
-            <svg className="pencil" viewBox="0 0 24 24" aria-hidden>
-              <path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 013 0l.5.5a2.1 2.1 0 010 3L8.500 19z M14 6.500l3.500 3.500" />
-            </svg>
+            <Icon name="pencil" size={18} className="pencil" />
           </span>
         </button>
       </li>

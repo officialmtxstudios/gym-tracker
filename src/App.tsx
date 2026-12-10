@@ -3,6 +3,7 @@ import { go, useRoute } from './router'
 import { addRest, stopRest, useRest } from './rest'
 import { fmtTime } from './logic/calc'
 import { useNow } from './hooks'
+import { Icon, type IconName } from './icons'
 import Home from './screens/Home'
 import Workout from './screens/Workout'
 import Calendar from './screens/Calendar'
@@ -12,12 +13,12 @@ import Exercises from './screens/Exercises'
 import SettingsScreen from './screens/Settings'
 import Splits from './screens/Splits'
 
-const TABS = [
-  { path: '', label: 'Home', icon: '⌂' },
-  { path: 'calendar', label: 'Calendar', icon: '▦' },
-  { path: 'progress', label: 'Progress', icon: '↗' },
-  { path: 'plan', label: 'Plan', icon: '☰' },
-  { path: 'settings', label: 'Settings', icon: '⚙' },
+const TABS: { path: string; label: string; icon: IconName }[] = [
+  { path: '', label: 'Home', icon: 'home' },
+  { path: 'calendar', label: 'Calendar', icon: 'calendar' },
+  { path: 'progress', label: 'Progress', icon: 'progress' },
+  { path: 'plan', label: 'Plan', icon: 'plan' },
+  { path: 'settings', label: 'Settings', icon: 'settings' },
 ]
 
 export default function App() {
@@ -57,7 +58,7 @@ export default function App() {
         <nav className="tabbar">
           {TABS.map((t) => (
             <button key={t.label} className={activeTab === t.path ? 'on' : ''} onClick={() => go(`/${t.path}`)}>
-              <span aria-hidden>{t.icon}</span>
+              <Icon name={t.icon} />
               {t.label}
             </button>
           ))}

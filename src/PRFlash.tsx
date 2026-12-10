@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { fmtNum } from './logic/calc'
+import { Icon } from './icons'
 
 export interface PRInfo {
   key: number // changes for every new PR so the animation replays
@@ -22,6 +23,7 @@ export function PRFlash({ pr, onDone }: { pr: PRInfo | null; onDone: () => void 
     <div key={pr.key} className="pr-flash" role="alert" aria-label="New personal record" onClick={onDone}>
       <div className="pr-flash-burst" aria-hidden />
       <div className="pr-flash-body">
+        <Icon name="trophy" size={96} className="pr-flash-trophy" />
         <p className="pr-flash-kicker">New PR</p>
         <p className="pr-flash-name">{pr.name}</p>
         <p className="pr-flash-set">

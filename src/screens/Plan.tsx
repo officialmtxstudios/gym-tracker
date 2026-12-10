@@ -6,6 +6,7 @@ import type { Template, TemplateKind } from '../types'
 import { activeSplit, deleteTemplate, splitOf } from '../logic/splits'
 import { BackButton, ExercisePicker, Header, NumInput, Toggle } from '../ui'
 import { SplitEditor } from './Splits'
+import { TextIcon } from '../icons'
 
 const KINDS: { key: TemplateKind; label: string }[] = [
   { key: 'upper', label: 'Upper' },
@@ -45,11 +46,13 @@ function PlanHome() {
         <ul className="list">
           <li>
             <button className="row-btn" onClick={() => go('/exercises')}>
+              <TextIcon name="kettlebell" className="accent" />
               Exercise library ›<small>Add exercises, rename them, change weight jumps, hide old ones</small>
             </button>
           </li>
           <li>
             <button className="row-btn" onClick={() => go('/splits')}>
+              <TextIcon name="layers" className="accent" />
               Splits ›
               <small>
                 {splits.length} {splits.length === 1 ? 'split' : 'splits'} · make a new one, copy, rename or switch

@@ -17,6 +17,7 @@ import { BodyweightChart, Sparkline } from '../charts'
 import { BackButton, Header, PRBadge, StatusDot } from '../ui'
 import { StatusBadge } from '../weight-ui'
 import Bodyweight from './Bodyweight'
+import { TextIcon } from '../icons'
 
 Chart.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Filler)
 
@@ -109,7 +110,10 @@ function LiftList() {
 
       {prs.length > 0 && (
         <section className="pr-strip-wrap" aria-label="Recent PRs">
-          <p className="label gold">Recent PRs · last 14 days</p>
+          <p className="label gold">
+            <TextIcon name="trophy" size={18} />
+            Recent PRs · last 14 days
+          </p>
           <div className="pr-strip">
             {prs.map((p) => {
               const ex = exercises.find((e) => e.id === p.exerciseId)

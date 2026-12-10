@@ -479,6 +479,33 @@ ul.plain {
   gap: 10px;
   border: 1px solid var(--warn);
 }
+.banner span {
+  flex: 1;
+  font-size: 15px;
+}
+
+/* ---------- Icons ---------- */
+.icon {
+  display: block;
+  flex: none;
+  fill: currentColor;
+}
+.text-icon {
+  display: inline-block;
+  margin-inline-end: 8px;
+}
+.label .text-icon {
+  margin-inline-end: 6px;
+}
+.tile .text-icon {
+  margin-inline-end: 4px;
+}
+.icon.accent {
+  color: var(--accent);
+}
+.icon.teal {
+  color: var(--teal);
+}
 
 /* ---------- Form controls ---------- */
 .field,
@@ -608,9 +635,9 @@ textarea {
   padding: 4px 0;
   text-align: left;
 }
-.swap-hint {
+.text-icon.swap-hint {
+  margin: 0 0 0 7px;
   color: var(--muted);
-  font-weight: 400;
 }
 .card.skipped {
   opacity: 0.75;
@@ -846,17 +873,14 @@ textarea {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
+  justify-content: center;
+  gap: 2px;
   min-height: 50px;
   border: 0;
   background: none;
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
-}
-.tabbar button span {
-  font-size: 20px;
-  line-height: 1.2;
 }
 .tabbar button.on {
   color: var(--accent);
@@ -1475,12 +1499,7 @@ input.search[type='search'] {
   gap: 12px;
 }
 .pencil {
-  width: 17px;
-  height: 17px;
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2;
-  stroke-linejoin: round;
+  color: var(--accent);
 }
 .bw-chart .hit {
   fill: transparent;
@@ -1606,6 +1625,11 @@ input.search[type='search'] {
   padding: 24px;
   text-shadow: 0 2px 12px rgb(120 53 15 / 0.45);
 }
+.pr-flash-trophy {
+  margin: 0 auto 14px;
+  filter: drop-shadow(0 4px 14px rgb(120 53 15 / 0.5));
+  animation: pr-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
 .pr-flash-kicker {
   margin: 0;
   font-size: 18px;
@@ -1657,6 +1681,7 @@ input.search[type='search'] {
 }
 @media (prefers-reduced-motion: reduce) {
   .pr-flash,
+  .pr-flash-trophy,
   .pr-flash-set {
     animation: none;
   }

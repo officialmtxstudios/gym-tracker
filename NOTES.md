@@ -1,6 +1,6 @@
 # Gym Tracker – project notes
 
-## Current status (2026-12-07)
+## Current status (2026-12-09)
 - **v2 is live** (pushed 2026-12-07, live site checked). Spec: `briefs/v2-update.md`; look: option B
   "Bold blocks" in `design/mockups/home-options.html`.
   - Morning weigh-in tracker with cut / maintain / bulk goals and on-track status.
@@ -12,7 +12,10 @@
   "Next up", and populated charts (e2e test `real backup copy restores and migrates`).
 - 2026-12-09: past weigh-ins made easy to edit (Matt couldn't find it): pencil on every day row, and tapping a
   week on the Bodyweight chart opens its 7 days to fix, add or delete. Pull-up/dip loads follow the fix.
-- Next step: Matt closes/reopens the app on his iPhone (maybe twice) to get v2, checks his history and the
+- 2026-12-09: solid icon set added (Matt picked solid over outline): tabs, weigh-in pencil and scale, Next up,
+  New bests, Recent PRs, PR flash, backup reminder, Settings headings, Plan links, swap hint. Kept off individual
+  lifts, the Last upper/lower tiles and basic + − ✓ controls on purpose (no "random pictures everywhere").
+- Next step: Matt closes/reopens the app on his iPhone (maybe twice) to get v2 and the new icons, checks his history and the
   Upper/Lower split came through, sets a weight goal, starts daily weigh-ins, and takes a fresh backup.
 - The real-backup e2e test only runs when `GYM_BACKUP_COPY` points at a COPY of a backup (skips otherwise).
 - Live at https://officialmtxstudios.github.io/gym-tracker/
@@ -108,6 +111,11 @@ Chosen over a native iPhone app because that needs the $99/yr Apple Developer Pr
 - `src/index.css` colours: variables at the top (dark default, light via prefers-color-scheme); v2 styles at the end
 - `src/rest.ts` rest timer (stores end time, so it survives closing the app; beeps only while open)
 - `src/router.ts` hash routes like `#/progress/bench`, `#/progress/bodyweight`, `#/splits/<id>`
+- `src/icons.tsx` `Icon` (stand-alone) and `TextIcon` (inside a line of text); both take the text colour.
+  `src/icon-shapes.ts` holds the shapes and is generated – don't edit it.
+- `design/icon-set/` the icon sheets (Higgsfield, GPT Image 2.6, medium, 2k, 1.75 credits each; black on white, 4 × 4
+  grid, app icon as style reference), `trace.py` (sheet → shapes) and preview pictures. To change an icon: make a
+  new sheet in the same layout, run `python3 design/icon-set/trace.py`.
 - `design/icon-1024.png` chosen app icon (Higgsfield, option 2 of 4 in `design/icon-options/`)
 - `.github/workflows/deploy.yml` tests + builds + publishes on every push to `main`
 

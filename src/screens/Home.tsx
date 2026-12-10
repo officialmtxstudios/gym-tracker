@@ -10,6 +10,7 @@ import { TEMPLATE_KIND_LABEL, fmtDate } from '../format'
 import { useNow } from '../hooks'
 import { Header, Sheet, StatusDot } from '../ui'
 import { WeightCard } from '../weight-ui'
+import { Icon, TextIcon } from '../icons'
 
 export default function Home() {
   const templates = useLiveQuery(() => db.templates.toArray(), [])
@@ -70,7 +71,10 @@ export default function Home() {
 
       {active ? (
         <section className="card hero">
-          <p className="label">Workout in progress</p>
+          <p className="label">
+            <TextIcon name="dumbbell" size={22} />
+            Workout in progress
+          </p>
           <h2>{active.templateName}</h2>
           <button className="btn wide white big" onClick={() => go(`/workout/${active.id}`)}>
             Resume
@@ -79,6 +83,7 @@ export default function Home() {
       ) : (
         <section className="card hero">
           <p className="label">
+            <TextIcon name="dumbbell" size={22} />
             Next up{next ? ` · ${TEMPLATE_KIND_LABEL[next.kind]}` : ''}
           </p>
           {next ? (
@@ -105,8 +110,9 @@ export default function Home() {
 
       {needBackup && (
         <section className="card banner">
+          <Icon name="backup" size={24} className="accent" />
           <span>
-            {lastBackupDays === null ? 'You haven’t backed up yet.' : `Last backup ${lastBackupDays} days ago.`}
+            {lastBackupDays === null ? 'Not backed up yet.' : `Last backup ${lastBackupDays} days ago.`}
           </span>
           <button className="btn small" onClick={backup}>
             Back up now
@@ -129,7 +135,10 @@ export default function Home() {
         </div>
         <div className="tiles">
           <div className="tile pr">
-            <small>New bests</small>
+            <small>
+              <TextIcon name="trophy" size={14} />
+              New bests
+            </small>
             <strong>{week.prs}</strong>
           </div>
           <div className="tile up">

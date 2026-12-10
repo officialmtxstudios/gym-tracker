@@ -13,6 +13,7 @@ import { fmtDate, fmtDay } from '../format'
 import { useNow } from '../hooks'
 import { PRFlash, type PRInfo } from '../PRFlash'
 import { BackButton, ExercisePicker, Header, NumInput, PRBadge, Sheet, Toggle } from '../ui'
+import { TextIcon } from '../icons'
 
 const WEIGHT_LABEL: Record<Exercise['kind'], string> = {
   barbell: 'lb',
@@ -491,7 +492,7 @@ function EntryCard({
         <button className="entry-name" onClick={onMenu}>
           <h3>
             {ex.name}
-            {hasAlternatives && <span className="swap-hint" aria-hidden> ⇄</span>}
+            {hasAlternatives && <TextIcon name="swap" size={16} className="swap-hint" />}
           </h3>
         </button>
         <span className="muted small">
